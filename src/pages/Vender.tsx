@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { carregarBase, custoDaVariante, type Base } from '../data/calculos'
-import { registrarVenda } from '../data/repos'
+import { lerConfig, registrarVenda } from '../data/repos'
 import { listarClientes, salvarEncomenda, type ClienteRow } from '../data/phase3'
 import { formatBRL } from '../domain/money'
+import { capitalizarNome } from '../domain/text'
 import { Campo, FecharModal, Selecao, SeletorData } from './ui'
 
 const FORMAS: [string, string][] = [
@@ -24,6 +25,10 @@ const proximoDia = (data: string) => {
 }
 const nomeProdutoVenda = (nome: string, limite: number) =>
   nome.length > limite ? `${nome.slice(0, limite)}...` : nome
+const lerPercentual = (valor: string | undefined) => {
+  const percentual = Number(String(valor ?? '0').trim().replace(',', '.'))
+  return Number.isFinite(percentual) ? Math.max(0, percentual) : 0
+}
 
 export default function Vender() {
   const db = useDb()
@@ -49,6 +54,16 @@ export default function Vender() {
       .catch((e) => { if (ativo) setErro(e instanceof Error ? e.message : String(e)) })
     return () => { ativo = false }
   }, [db])
+  useEffect(() => {
+    if (!forma) return
+    let ativo = true
+    void lerConfig(db).then((config) => {
+      if (ativo) setBase((atual) => atual ? { ...atual, config } : atual)
+    }).catch((e) => {
+      if (ativo) setErro(e instanceof Error ? e.message : String(e))
+    })
+    return () => { ativo = false }
+  }, [db, forma])
   if (!base) return erro
     ? <p className="notice error" role="alert">{erro}</p>
     : <p className="notice" role="status">Carregando produtos...</p>
@@ -56,7 +71,12 @@ export default function Vender() {
   const itens = base.variantes.filter((v) => carrinho[v.id])
   const subtotal = itens.reduce((s, v) => s + carrinho[v.id] * v.preco_cents, 0)
   const descontoCents = Math.round(Number(desconto || 0) * 100)
-  const total = modo === 'agora' ? Math.max(0, subtotal - descontoCents) : subtotal
+  const totalBase = modo === 'agora' ? Math.max(0, subtotal - descontoCents) : subtotal
+  const taxaPercentual = forma === 'cartao_credito' ? lerPercentual(base.config.taxa_cartao_credito)
+    : forma === 'cartao_debito' ? lerPercentual(base.config.taxa_cartao_debito)
+      : forma === 'pix' ? lerPercentual(base.config.taxa_pix) : 0
+  const taxaCents = modo === 'agora' && forma ? Math.round(totalBase * taxaPercentual / 100) : 0
+  const total = totalBase + taxaCents
   const hoje = padraoData()
   const dataMinimaEncomenda = proximoDia(hoje)
   const mudar = (id: string, d: number) => setCarrinho((atual) => ({ ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }))
@@ -119,8 +139,8 @@ export default function Vender() {
       <section className="cd order-intro-card">
         <h2>Pedido</h2>
         <Selecao rotulo="Cliente obrigatório" placeholder="Selecionar cliente" id="venda.cliente" valor={clienteId}
-          onChange={setClienteId} opcoes={clientes.map((customer) => [customer.id, customer.nome])} />
-        <div className="order-intro-summary"><span>Quantidade</span><b>{itens.reduce((sum, item) => sum + carrinho[item.id], 0) || 0} pacote(s)</b></div>
+          onChange={setClienteId} opcoes={clientes.map((customer) => [customer.id, capitalizarNome(customer.nome)])} />
+        <div className="order-intro-summary"><span>Quantidade</span><b>{itens.reduce((sum, item) => sum + carrinho[item.id], 0) || 0} un</b></div>
       </section>
       {clienteId && <>
       <section className="sales-products">
@@ -128,7 +148,7 @@ export default function Vender() {
         {base.variantes.map((v) => (
           <button className="tl" key={v.id} data-testid="venda.produto" onClick={() => mudar(v.id, 1)}>
             <span className="product-add" aria-hidden="true">+</span>
-            <strong title={v.produto_nome}>{nomeProdutoVenda(v.produto_nome, 18)}</strong><b>{v.nome}</b>{formatBRL(v.preco_cents)}
+            <strong title={v.nome}>{nomeProdutoVenda(v.nome, 25)}</strong>{formatBRL(v.preco_cents)}
           </button>
         ))}
         </div>
@@ -137,7 +157,7 @@ export default function Vender() {
           <h2>{modo === 'agendada' ? 'Venda agendada' : 'Sua venda'}</h2>
           <div className="cart-lines">
             {itens.map((item) => <div className="r cart-line" key={item.id}>
-              <span title={item.produto_nome}>{nomeProdutoVenda(item.produto_nome, 25)}<small>{item.nome} · {formatBRL(item.preco_cents * carrinho[item.id])}</small></span>
+              <span title={item.nome}>{item.nome}<small>{formatBRL(item.preco_cents * carrinho[item.id])}</small></span>
               <div className="quantity-controls" aria-label={`Quantidade de ${item.produto_nome} ${item.nome}`}>
                 <button className="lk" type="button" aria-label={`Remover uma unidade de ${item.nome}`} onClick={() => mudar(item.id, -1)}>−</button>
                 <b>{carrinho[item.id]}</b>
@@ -160,7 +180,13 @@ export default function Vender() {
       </div>}
       {itens.length > 0 && (
         <div className="sales-summary" role="region" aria-label="Resumo do carrinho">
-          <div><small>{itens.reduce((sum, item) => sum + carrinho[item.id], 0)} itens</small><b>{formatBRL(total)}</b></div>
+          <div className="sales-summary-details">
+            <div className="sales-summary-row"><span>Quantidade de itens</span><b>{itens.reduce((sum, item) => sum + carrinho[item.id], 0)} un</b></div>
+            <div className="sales-summary-row"><span>Valor total dos itens</span><b>{formatBRL(subtotal)}</b></div>
+            <div className="sales-summary-row"><span>Valor total de desconto</span><b>{formatBRL(modo === 'agora' ? descontoCents : 0)}</b></div>
+            <div className="sales-summary-row"><span>Valor total das taxas</span><b>{formatBRL(taxaCents)}</b></div>
+            <div className="sales-summary-row sales-summary-grand-total"><span>Valor total da compra</span><b>{formatBRL(total)}</b></div>
+          </div>
           <button className="bt" data-testid="venda.finalizar"
             disabled={salvando || !clienteId || (modo === 'agora' && (!forma || descontoCents > subtotal))
               || (modo === 'agendada' && (!dataEntrega || dataEntrega < dataMinimaEncomenda))}

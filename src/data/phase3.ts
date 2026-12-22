@@ -140,7 +140,7 @@ export const listarEncomendas = (db: Db) =>
      WHERE e.deleted_at IS NULL
      UNION ALL
      SELECT v.id, v.cliente_id, c.nome AS cliente_nome, v.data AS data_entrega,
-            'finalizado' AS status, v.total_cents AS recebido_cents, v.total_cents, NULL AS observacoes, 'agora' AS origem, NULL AS venda_id
+            'finalizado' AS status, v.total_cents AS recebido_cents, v.total_cents, NULL AS observacoes, 'agora' AS origem, v.id AS venda_id
      FROM venda v LEFT JOIN cliente c ON c.id=v.cliente_id
      WHERE v.deleted_at IS NULL AND v.encomenda_id IS NULL
      ORDER BY data_entrega`,

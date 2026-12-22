@@ -11,7 +11,7 @@ export const maisOpcoes = [
   { to: '/produtos', icon: 'box', titulo: 'Produtos à venda', descricao: 'Embalagens e preços', teste: 'mais.produtos' },
   { to: '/vender', icon: 'sell', titulo: 'Vendas', descricao: 'Vender agora ou agendar', teste: 'mais.vendas' },
   { to: '/encomendas', icon: 'calendar', titulo: 'Gestão de pedidos', descricao: 'Acompanhar e finalizar pedidos', teste: 'mais.encomendas' },
-  { to: '/precificacao', icon: 'price', titulo: 'Precificação', descricao: 'Simular preço do pacote', teste: 'mais.precificacao' },
+  { to: '/precificacao', icon: 'price', titulo: 'Precificação', descricao: 'Simular preço por unidade', teste: 'mais.precificacao' },
   { to: '/financeiro', icon: 'cost', titulo: 'Financeiro', descricao: 'A pagar, a receber e caixa', teste: 'mais.financeiro' },
   { to: '/categorias', icon: 'tag', titulo: 'Categorias', descricao: 'Organize receitas e despesas', teste: 'mais.categorias' },
   { to: '/relatorios', icon: 'chart', titulo: 'Relatórios', descricao: 'Resultados e exportações', teste: 'mais.relatorios' },

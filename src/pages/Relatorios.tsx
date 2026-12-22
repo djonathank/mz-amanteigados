@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { criarPdf } from '../data/pdf'
 import { gerarCsv, type RelatorioTabela } from '../data/reports'
-import { formatBRL } from '../domain/money'
+import { formatBRL, formatBRLUnitario } from '../domain/money'
+import { capitalizarNome } from '../domain/text'
 import { formatBRDate, localDateAfterIso, localDateStartIso, localDateString } from '../domain/date'
 import { SeletorData } from './ui'
 
@@ -12,7 +13,7 @@ interface ResumoRow {
 }
 interface ProdutoRow { nome: string; unidades: number; faturamento_cents: number; lucro_cents: number }
 interface ClienteRow { nome: string; vendas: number; faturamento_cents: number }
-interface CustoRow { insumo: string; data: string; custo_por_base: number; unidade: string }
+interface CustoRow { tipo: string; insumo: string; data: string; quantidade: number; custo_unit_cents: number; total_cents: number; unidade: string }
 
 const primeiroDiaDoMes = () => {
   const today = new Date()
@@ -75,11 +76,17 @@ export default function Relatorios() {
       const to = localDateAfterIso(fim)
       const [summaryRows, productRows, customerRows, costRows] = await Promise.all([
         db.query<ResumoRow>(
-          `SELECT COUNT(*) AS vendas, COALESCE(SUM(v.total_cents),0) AS total_cents,
-                  COALESCE(SUM(CASE WHEN v.status_pagamento='pago' THEN v.total_cents ELSE 0 END),0) AS pagas_cents,
-                  COALESCE(SUM(CASE WHEN v.status_pagamento!='pago' THEN v.total_cents ELSE 0 END),0) AS pendentes_cents,
-                  COALESCE((SELECT SUM(lucro_venda-desconto_cents) FROM (
+          `SELECT COUNT(*) AS vendas,
+                  COALESCE(SUM(v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+                    WHERE tx.origem_tipo='venda' AND tx.origem_id=v.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0)),0) AS total_cents,
+                  COALESCE(SUM(CASE WHEN v.status_pagamento='pago' THEN v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+                    WHERE tx.origem_tipo='venda' AND tx.origem_id=v.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0) ELSE 0 END),0) AS pagas_cents,
+                  COALESCE(SUM(CASE WHEN v.status_pagamento!='pago' THEN v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+                    WHERE tx.origem_tipo='venda' AND tx.origem_id=v.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0) ELSE 0 END),0) AS pendentes_cents,
+                  COALESCE((SELECT SUM(lucro_venda-desconto_cents-taxa_cents) FROM (
                               SELECT v2.id, v2.desconto_cents,
+                                     COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+                                       WHERE tx.origem_tipo='venda' AND tx.origem_id=v2.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0) AS taxa_cents,
                                      SUM(vi.quantidade*(vi.preco_unit_cents-vi.custo_unit_cents)) AS lucro_venda
                               FROM venda v2 JOIN venda_item vi ON vi.venda_id=v2.id
                               WHERE v2.deleted_at IS NULL AND vi.deleted_at IS NULL AND v2.data>=? AND v2.data<?
@@ -89,7 +96,7 @@ export default function Relatorios() {
           [from, to, from, to],
         ),
         db.query<ProdutoRow>(
-          `SELECT p.nome || ' · ' || pv.nome AS nome, SUM(vi.quantidade) AS unidades,
+          `SELECT pv.nome AS nome, SUM(vi.quantidade) AS unidades,
                   SUM(vi.quantidade*vi.preco_unit_cents) AS faturamento_cents,
                   SUM(vi.quantidade*(vi.preco_unit_cents-vi.custo_unit_cents)) -
                     SUM(CASE WHEN v.total_cents+v.desconto_cents>0
@@ -103,18 +110,27 @@ export default function Relatorios() {
         ),
         db.query<ClienteRow>(
           `SELECT COALESCE(c.nome, 'Sem cliente') AS nome, COUNT(DISTINCT v.id) AS vendas,
-                  SUM(v.total_cents) AS faturamento_cents
+                  SUM(v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+                    WHERE tx.origem_tipo='venda' AND tx.origem_id=v.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0)) AS faturamento_cents
            FROM venda v LEFT JOIN cliente c ON c.id=v.cliente_id
            WHERE v.deleted_at IS NULL AND v.data>=? AND v.data<?
            GROUP BY v.cliente_id ORDER BY faturamento_cents DESC LIMIT 20`,
           [from, to],
         ),
         db.query<CustoRow>(
-          `SELECT i.nome AS insumo, h.data, h.custo_por_base, i.unidade_base AS unidade
-           FROM historico_preco_insumo h JOIN insumo i ON i.id=h.insumo_id
-           WHERE h.deleted_at IS NULL AND h.data>=? AND h.data<?
-           ORDER BY h.data DESC, i.nome LIMIT 500`,
-          [from, to],
+          `SELECT 'Compra' AS tipo, i.nome AS insumo, c.data, ci.quantidade_base AS quantidade,
+                  ci.total_cents*1.0/ci.quantidade_base AS custo_unit_cents, ci.total_cents, i.unidade_base AS unidade
+           FROM compra_item ci JOIN compra c ON c.id=ci.compra_id JOIN insumo i ON i.id=ci.insumo_id
+           WHERE ci.deleted_at IS NULL AND c.deleted_at IS NULL AND c.cancelada_em IS NULL AND c.data>=? AND c.data<?
+           UNION ALL
+           SELECT 'Cadastro inicial' AS tipo, i.nome AS insumo, m.created_at AS data,
+                  m.quantidade AS quantidade, m.custo_unit AS custo_unit_cents,
+                  ROUND(m.quantidade*m.custo_unit) AS total_cents, i.unidade_base AS unidade
+           FROM movimento_estoque m JOIN insumo i ON i.id=m.item_id
+           WHERE m.item_tipo='insumo' AND m.tipo='cadastro' AND m.deleted_at IS NULL AND i.deleted_at IS NULL
+             AND m.created_at>=? AND m.created_at<?
+           ORDER BY data DESC, insumo`,
+          [from, to, from, to],
         ),
       ])
       setResumo(summaryRows[0] ?? { vendas: 0, total_cents: 0, pagas_cents: 0, pendentes_cents: 0, lucro_cents: 0 })
@@ -128,6 +144,10 @@ export default function Relatorios() {
     }
   }
 
+  useEffect(() => {
+    void consultar()
+  }, [])
+
   const tabelas: RelatorioTabela[] = [
     { nome: 'Resumo', colunas: ['Métrica', 'Valor'], linhas: resumo ? [
       ['Vendas', resumo.vendas], ['Faturamento', formatBRL(resumo.total_cents)],
@@ -137,9 +157,9 @@ export default function Relatorios() {
     { nome: 'Lucro por produto', colunas: ['Produto', 'Unidades', 'Faturamento', 'Lucro estimado'],
       linhas: produtos.map((row) => [row.nome, row.unidades, formatBRL(row.faturamento_cents), formatBRL(row.lucro_cents)]) },
     { nome: 'Melhores clientes', colunas: ['Cliente', 'Vendas', 'Faturamento'],
-      linhas: clientes.map((row) => [row.nome, row.vendas, formatBRL(row.faturamento_cents)]) },
-    { nome: 'Histórico de custo de insumos', colunas: ['Insumo', 'Data', 'Custo por unidade-base', 'Unidade'],
-      linhas: custos.map((row) => [row.insumo, formatBRDate(row.data), row.custo_por_base, row.unidade]) },
+      linhas: clientes.map((row) => [capitalizarNome(row.nome), row.vendas, formatBRL(row.faturamento_cents)]) },
+    { nome: 'Compras e cadastros de insumos', colunas: ['Tipo', 'Insumo', 'Data', 'Quantidade', 'Custo unitário', 'Total'],
+      linhas: custos.map((row) => [row.tipo, row.insumo, formatBRDate(row.data), `${row.quantidade} ${row.unidade}`, formatBRLUnitario(row.custo_unit_cents), formatBRL(row.total_cents)]) },
   ]
 
   const exportarCsv = () => {
@@ -180,12 +200,12 @@ export default function Relatorios() {
           {
             titulo: 'Melhores clientes',
             colunas: ['Cliente', 'Vendas', 'Faturamento'],
-            linhas: clientes.map((row) => [row.nome, String(row.vendas), formatBRL(row.faturamento_cents)]),
+            linhas: clientes.map((row) => [capitalizarNome(row.nome), String(row.vendas), formatBRL(row.faturamento_cents)]),
           },
           {
-            titulo: 'Historico de custo de insumos',
-            colunas: ['Insumo', 'Data', 'Custo por unidade-base', 'Unidade'],
-            linhas: custos.map((row) => [row.insumo, formatBRDate(row.data), formatBRL(row.custo_por_base), row.unidade]),
+            titulo: 'Compras e cadastros de insumos',
+            colunas: ['Tipo', 'Insumo', 'Data', 'Quantidade', 'Custo unitario', 'Total'],
+            linhas: custos.map((row) => [row.tipo, row.insumo, formatBRDate(row.data), `${row.quantidade} ${row.unidade}`, formatBRLUnitario(row.custo_unit_cents), formatBRL(row.total_cents)]),
           },
         ],
       })
@@ -238,17 +258,17 @@ export default function Relatorios() {
         </section>
         <section className="cd"><h2>Melhores clientes</h2>
           {clientes.map((row) => <div className="r report-row" key={row.nome}>
-            <span className="report-row-main" title={row.nome}><span className="report-row-name">{row.nome}</span><small>{row.vendas} vendas</small></span>
+            <span className="report-row-main" title={capitalizarNome(row.nome)}><span className="report-row-name">{capitalizarNome(row.nome)}</span><small>{row.vendas} vendas</small></span>
             <b className="report-row-value">{formatBRL(row.faturamento_cents)}</b>
           </div>)}
           {!clientes.length && <p className="notice">Não há melhores clientes neste período</p>}
         </section>
-        <section className="cd"><h2>Custo dos insumos</h2>
+        <section className="cd"><h2>Compras e cadastros de insumos</h2>
           {custos.map((row, index) => <div className="r report-row" key={`${row.insumo}-${row.data}-${index}`}>
-            <span className="report-row-main" title={row.insumo}><span className="report-row-name">{row.insumo}</span><small>{formatBRDate(row.data)} · por {row.unidade}</small></span>
-            <b className="report-row-value">{formatBRL(row.custo_por_base)}</b>
+            <span className="report-row-main" title={row.insumo}><span className="report-row-name">{row.insumo}</span><small>{row.tipo} · {formatBRDate(row.data)} · {row.quantidade} {row.unidade} · {formatBRLUnitario(row.custo_unit_cents)} por {row.unidade}</small></span>
+            <b className="report-row-value">{formatBRL(row.total_cents)}</b>
           </div>)}
-          {!custos.length && <p className="notice">Sem alterações de custo registradas.</p>}
+          {!custos.length && <p className="notice">Sem compras ou cadastros de insumos neste período.</p>}
         </section>
       </>}
     </>

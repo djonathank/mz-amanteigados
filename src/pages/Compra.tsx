@@ -10,9 +10,9 @@ import { baseOf, costPerBase, formatQuantity, toBase, type Unit } from '../domai
 import { weightedAverageCost } from '../domain/cost'
 import { listarFornecedores, type FornecedorRow } from '../data/phase3'
 import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
-import { formatBRL } from '../domain/money'
+import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
-import { localDateString } from '../domain/date'
+import { formatBRDate, localDateString } from '../domain/date'
 
 const UNIDADES: [string, string][] = [
   ['kg', 'Quilograma'],
@@ -394,7 +394,7 @@ export default function Compra() {
         {!comprasExibidas.length && <p className="notice">Nenhuma compra encontrada para estes filtros.</p>}
         {comprasExibidas.map((compra) => <article className="purchase-row" key={compra.id}>
           <div><b>{compra.itens}</b><small>
-            <span>{compra.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compra.data).toLocaleDateString('pt-BR')}</span>
+            <span>{compra.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compra.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
             <span>{compra.cancelada_em ? 'Cancelada' : compra.pago ? 'Paga' : 'Não paga'}</span>
             {!compra.pago && !compra.cancelada_em && (() => {
               const vencimento = compra.vencimento?.slice(0, 10) ?? compra.data.slice(0, 10)
@@ -532,9 +532,9 @@ export default function Compra() {
         <section id="compra-detalhe-dialog" className="cd add-dialog form-dialog purchase-detail" role="dialog" aria-modal="true" aria-labelledby="compra-detalhe-title" tabIndex={-1}>
           <FecharModal onClick={() => setCompraDetalhe(null)} />
           <h2 id="compra-detalhe-title">Detalhes da compra</h2>
-          <p>{compraDetalhe.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compraDetalhe.data).toLocaleString('pt-BR')}</p>
+          <p>{compraDetalhe.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compraDetalhe.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
           <div className="purchase-detail-items">{itensDetalhe.map((item) => <div className="r" key={item.id}>
-            <span>{item.insumo_nome}<small>{formatQuantity(item.quantidade_base)} {item.unidade_base} · {formatBRL(item.total_cents / item.quantidade_base)} por {item.unidade_base}</small></span>
+            <span>{item.insumo_nome}<small>{formatQuantity(item.quantidade_base)} {item.unidade_base} · {formatBRLUnitario(item.total_cents / item.quantidade_base)} por {item.unidade_base}</small></span>
             <b>{formatBRL(item.total_cents)}</b>
           </div>)}</div>
           <div className="purchase-total"><span>Total</span><b>{formatBRL(compraDetalhe.total_cents)}</b></div>

@@ -8,7 +8,7 @@ import { gerarCsv } from '../data/reports'
 import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { filtrarEntradaNumerica, filtrarNumeroSemMascara } from '../domain/inputMask'
-import { localDateString } from '../domain/date'
+import { formatBRDateTime, localDateString } from '../domain/date'
 
 const UNIDADES: [string, string][] = [
   ['kg', 'Quilograma'],
@@ -26,6 +26,7 @@ const TIPOS_MOVIMENTO: [string, string][] = [
 ]
 const FILTROS_MOVIMENTO: [string, string][] = [
   ['todos', 'Todos'],
+  ['producao', 'Produção'],
   ['cadastro', 'Cadastro'],
   ['compra', 'Compra'],
   ['ajuste', 'Ajuste'],
@@ -471,7 +472,7 @@ export default function Insumos() {
         registros.push(...page.items.map((movement) => [
           movement.item_nome,
           FILTROS_MOVIMENTO.find(([tipo]) => tipo === movement.tipo)?.[1] ?? movement.tipo,
-          new Date(movement.data).toLocaleString('pt-BR'),
+          formatBRDateTime(movement.created_at),
           movement.quantidade,
           movement.unidade,
           movement.saldo_resultante - movement.quantidade,
@@ -632,7 +633,7 @@ export default function Insumos() {
       {alertas.some((item) => item.tipo === 'variante') && <div className="cd">
         <h2>Produtos acabados para reposição</h2>
         {alertas.filter((item) => item.tipo === 'variante').map((item) => <div className="r" key={item.id}>
-        <span className="stock-row-label" title={item.nome}><span className="stock-row-name">{item.nome}</span><small>Saldo {formatQuantity(item.saldo)} pacote(s) · mínimo {formatQuantity(item.minimo)}</small></span>
+        <span className="stock-row-label" title={item.nome}><span className="stock-row-name">{item.nome}</span><small>Saldo {formatQuantity(item.saldo)} un · mínimo {formatQuantity(item.minimo)} un</small></span>
           <Link className="lk" to="/produtos">Gerenciar</Link>
         </div>)}
       </div>}
@@ -701,8 +702,8 @@ export default function Insumos() {
         {!carregandoMovimentos && !movimentosLista.length && <p className="notice">As movimentações aparecerão aqui após compras, ajustes e vendas.</p>}
         {movimentosLista.length > 0 && movimentosVisiveis.length === 0 && <p className="notice">Nenhuma movimentação encontrada para estes filtros.</p>}
         {movimentosVisiveis.map((movement) => <div className="r" key={movement.id}>
-          <span className="stock-row-label" title={movement.item_nome}><span className="stock-row-name">{movement.item_nome}</span><small>
-            {FILTROS_MOVIMENTO.find(([type]) => type === movement.tipo)?.[1] ?? movement.tipo} · {new Date(movement.data).toLocaleString('pt-BR')}
+          <span className="stock-row-label" title={movement.item_nome}><span className="stock-row-name">{movement.item_tipo === 'variante' ? movement.variante_nome : movement.item_nome}</span><small>
+            {FILTROS_MOVIMENTO.find(([type]) => type === movement.tipo)?.[1] ?? movement.tipo} · {formatBRDateTime(movement.created_at)}
             <br />Saldo anterior: {formatQuantity(movement.saldo_resultante - movement.quantidade)} {movement.unidade} → Saldo atual: {formatQuantity(movement.saldo_resultante)} {movement.unidade}
           </small></span>
           <b>{movement.quantidade > 0 ? '+' : ''}{formatQuantity(movement.quantidade)} {movement.unidade}</b>

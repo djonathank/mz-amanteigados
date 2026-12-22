@@ -935,6 +935,23 @@ textarea {
   font-size: 16px;
 }
 
+.cost-summary-total {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--br) 32%, var(--ln));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--br) 12%, var(--cd));
+  box-shadow: 0 5px 16px rgba(73, 42, 24, 0.08);
+}
+
+.cost-summary-total small,
+.cost-summary-total b { display: block; }
+.cost-summary-total small { margin-bottom: 4px; color: var(--mu); font-size: 12px; }
+.cost-summary-total b { color: var(--br); font-size: 17px; }
+
 .success {
   border-color: color-mix(in srgb, var(--ok) 40%, var(--ln));
 }
@@ -974,6 +991,22 @@ textarea {
   max-height: min(92dvh, 680px);
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+.product-variant-dialog {
+  width: min(100%, 460px);
+  justify-items: stretch;
+  text-align: left;
+}
+
+.product-variant-dialog h2,
+.product-variant-dialog .cost-hint {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.product-variant-dialog .g {
+  min-width: 0;
 }
 
 .date-picker-trigger {
@@ -1625,11 +1658,11 @@ textarea {
   right: 14px;
   bottom: max(92px, calc(env(safe-area-inset-bottom, 0px) + 82px));
   left: 14px;
-  display: flex;
-  width: min(402px, calc(100% - 28px));
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  width: min(520px, calc(100% - 28px));
   margin: 0 auto;
   padding: 10px 12px 10px 18px;
   border-radius: 22px;
@@ -1637,6 +1670,32 @@ textarea {
   color: #e3c28a;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
 }
+
+.sales-summary-details {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.sales-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+
+.sales-summary-row span { min-width: 0; overflow-wrap: anywhere; }
+.sales-summary-row b { flex: 0 0 auto; font-size: 13px; }
+.sales-summary-grand-total {
+  margin-top: 3px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.26);
+  color: #fff;
+  font-weight: 700;
+}
+.sales-summary-grand-total b { font-size: 15px; }
 
 .sales-summary small {
   color: rgba(255, 255, 255, 0.74);
@@ -1648,8 +1707,8 @@ textarea {
 }
 
 .sales-summary .bt {
-  width: auto;
-  min-width: 132px;
+  width: 100%;
+  min-width: 0;
   margin: 0;
   padding: 10px 14px;
 }
@@ -2098,7 +2157,17 @@ h3,
 .ingredient-controls .add-line {
   width: 100%;
   margin-bottom: 0;
+  min-width: 0;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  line-height: 1.2;
 }
+
+.ingredient-controls .add-line .i { flex: 0 0 auto; }
 
 .more-page .g {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2827,6 +2896,8 @@ a.bt {
 .purchase-detail-items { max-height: 35vh; overflow-y: auto; }
 .purchase-detail .danger-button { width: 100%; margin-top: 10px; }
 .order-card { margin: 10px 0; padding: 14px; border: 1px solid #eadbc8; border-radius: 16px; background: #fffdf9; }
+.order-card-clickable { cursor: pointer; }
+.order-card-clickable:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
 .order-card-new { border-color: var(--go); box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 18%, transparent); }
 .order-card-top { gap: 10px; }
 .order-card-top > div:nth-child(2) { min-width: 0; flex: 1; }

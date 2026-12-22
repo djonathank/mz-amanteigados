@@ -5,6 +5,7 @@ import { useDb } from '../data/DbContext'
 import { buscarVenda } from '../data/repos'
 import { formatBRL } from '../domain/money'
 import { formatBRDate } from '../domain/date'
+import { capitalizarNome } from '../domain/text'
 import { FecharModal } from './ui'
 
 type Dados = Awaited<ReturnType<typeof buscarVenda>>

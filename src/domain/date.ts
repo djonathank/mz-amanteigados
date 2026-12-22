@@ -23,3 +23,9 @@ export const formatBRDate = (value: string): string => {
   const date = new Date(SOMENTE_DATA.test(value) ? `${value}T12:00:00` : value)
   return date.toLocaleDateString('pt-BR')
 }
+
+/** Parses ISO timestamps and SQLite's timezone-less UTC datetime('now') values. */
+export const formatBRDateTime = (value: string): string => {
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? `${value.replace(' ', 'T')}Z` : value
+  return new Date(normalized).toLocaleString('pt-BR')
+}

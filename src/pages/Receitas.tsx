@@ -5,8 +5,8 @@ import {
   buscarReceita, excluirReceita, lerConfig, listarInsumos, listarReceitas, salvarReceita, todosItens,
   type InsumoRow, type ItemRow, type ReceitaItemInput, type ReceitaRow,
 } from '../data/repos'
-import { custoPorUnidade, type Base } from '../data/calculos'
-import { recipeBatchCost } from '../domain/cost'
+import { custoTotalPorUnidade, type Base } from '../data/calculos'
+import { ingredientsCost, recipeBatchCost } from '../domain/cost'
 import { formatBRL } from '../domain/money'
 import { toBase, type Unit } from '../domain/units'
 import { capitalizarNome } from '../domain/text'
@@ -23,9 +23,12 @@ const UNIDADES: [string, string][] = [['un', 'Unidades'], ['g', 'Gramas'], ['kg'
 const normalizarNomeReceita = (value: string) => value.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ').slice(0, 60)
 const unidadeBase = (unidade: Unit) => unidade === 'kg' ? 'g' : unidade === 'l' ? 'ml' : unidade
 
-const formatarCustoUnitario = (custoCents: number, unidade: string) => custoCents > 0 && custoCents < 1
-  ? `${custoCents.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 4 })} centavos por ${unidade}`
-  : `${formatBRL(custoCents)} por ${unidade}`
+const custoReceitaFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 8,
+})
+const formatarValorReceita = (custoCents: number) => custoReceitaFormatter.format(custoCents / 100)
+const formatarCustoUnitario = (custoCents: number, unidade: string) =>
+  `${formatarValorReceita(custoCents)} por ${unidade}`
 
 function construirReceita(
   receita: ReceitaRow,
@@ -124,12 +127,14 @@ export default function Receitas() {
     ? insumos.find((i) => i.id === linha.id)?.nome ?? 'Insumo removido'
     : receitas.find((r) => r.id === linha.id)?.nome ?? 'Sub-receita removida'
   let custoLote = 0
+  let custoProducao = 0
   let erroCalculo = ''
   const podeCalcular = Number(rend) > 0 && !!unidade && perda.trim() !== '' && linhas.length > 0
   if (podeCalcular) {
     try {
       const arvore = construirReceita(receitaTemporaria, itensComRascunho, receitasComRascunho, gasCents)
-      custoLote = recipeBatchCost(arvore, custos, horaCents)
+      custoLote = ingredientsCost(arvore, custos)
+      custoProducao = recipeBatchCost(arvore, custos, horaCents) - custoLote
     } catch (e) {
       erroCalculo = e instanceof Error ? e.message : String(e)
     }
@@ -138,6 +143,9 @@ export default function Receitas() {
     ? toBase(Number(rend), unidade as Unit) * (1 - Number(perda) / 100)
     : 0
   const custoPorSaida = rendimentoUtil > 0 ? custoLote / rendimentoUtil : 0
+  const custoProducaoPorSaida = rendimentoUtil > 0 ? custoProducao / rendimentoUtil : 0
+  const custoTotalReceita = custoLote + custoProducao
+  const custoTotalPorSaida = rendimentoUtil > 0 ? custoTotalReceita / rendimentoUtil : 0
   const labelUnidade = unidadeBase(unidade as Unit)
   const quantidadeItemLabel = insumos.find((i) => i.id === sel)?.unidade_base ?? ''
   const valido = nome.trim().length >= 2 && nome.trim().length <= 60
@@ -279,13 +287,15 @@ export default function Receitas() {
         {carregando && <p className="notice" role="status">Carregando receitas...</p>}
         {!carregando && receitas.length === 0 && <p className="notice">Nenhuma receita cadastrada.</p>}
         {!carregando && receitas.map((recipe) => {
-          let custo = 0
+          let custoTotalPorUnidadeBase = 0
           let avisoCusto = ''
           try {
-            custo = custoPorUnidade(recipe, base)
+            custoTotalPorUnidadeBase = custoTotalPorUnidade(recipe, base)
           } catch (e) {
             avisoCusto = e instanceof Error ? e.message : String(e)
           }
+          const rendimentoUtilReceita = recipe.rendimento_qtd * (1 - recipe.perda_pct)
+          const custoTotalDaReceita = custoTotalPorUnidadeBase * rendimentoUtilReceita
           const saida = recipe.rendimento_unidade === 'g'
             ? Math.max(1, Math.floor(recipe.rendimento_qtd * 0.15))
             : recipe.rendimento_unidade === 'ml'
@@ -294,9 +304,9 @@ export default function Receitas() {
           return (
             <div className="r" key={recipe.id} data-testid="receita.item">
               <span className="ic" aria-hidden="true"><Icon name="recipe" /></span>
-              <div>{recipe.nome}<small>{avisoCusto || `${formatBRL(custo * recipe.rendimento_qtd * (1 - recipe.perda_pct))} por receita · ${formatarCustoUnitario(custo, recipe.rendimento_unidade)}`}</small></div>
+              <div>{recipe.nome}<small>{avisoCusto || `${formatarValorReceita(custoTotalDaReceita)} custo total da receita · ${formatarCustoUnitario(custoTotalPorUnidadeBase, recipe.rendimento_unidade)} custo total por ${recipe.rendimento_unidade}`}</small></div>
               <div className="row-actions">
-                <Link className="lk" to={`/precificacao?receita=${recipe.id}&lote=${(custo * recipe.rendimento_qtd * (1 - recipe.perda_pct) / 100).toFixed(2)}&pacotes=${recipe.rendimento_qtd * (1 - recipe.perda_pct)}`}>Precificar</Link>
+                <Link className="lk" to={`/precificacao?receita=${recipe.id}&lote=${(custoTotalDaReceita / 100).toFixed(2)}&pacotes=${rendimentoUtilReceita}`}>Precificar</Link>
                 <button className="lk icon-action" aria-label={`Editar ${recipe.nome}`} onClick={() => editar(recipe.id)}><Icon name="edit" /></button>
                 <button className="lk icon-action" aria-label={`Excluir ${recipe.nome}`} onClick={() => setReceitaPendente(recipe)}><Icon name="trash" /></button>
               </div>
@@ -346,8 +356,16 @@ export default function Receitas() {
         </div>
         {linhas.length > 0 && rendimentoUtil > 0 && !!unidade && perda.trim() !== '' && !erroCalculo && (
           <div className="cost-summary">
-            <div><small>Custo total da receita</small><b>{formatBRL(custoLote)}</b></div>
-            <div><small>Custo por {labelUnidade}</small><b>{formatBRL(custoPorSaida)}</b></div>
+            <div><small>Custo total de ingredientes</small><b>{formatarValorReceita(custoLote)}</b></div>
+            <div><small>Custo por {labelUnidade}</small><b>{formatarValorReceita(custoPorSaida)}</b></div>
+            <div><small>Custo de produção (mão de obra + gás/energia)</small><b>{formatarValorReceita(custoProducao)}</b></div>
+            <div><small>Custo de produção por {labelUnidade}</small><b>{formatarValorReceita(custoProducaoPorSaida)}</b></div>
+          </div>
+        )}
+        {linhas.length > 0 && rendimentoUtil > 0 && !!unidade && perda.trim() !== '' && !erroCalculo && (
+          <div className="cost-summary-total" aria-label="Custo total da receita">
+            <div><small>Custo total da receita</small><b>{formatarValorReceita(custoTotalReceita)}</b></div>
+            <div><small>Custo total por {labelUnidade}</small><b>{formatarValorReceita(custoTotalPorSaida)}</b></div>
           </div>
         )}
         {erroCalculo && <p className="notice error">{erroCalculo}</p>}

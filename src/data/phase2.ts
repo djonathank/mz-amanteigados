@@ -17,7 +17,7 @@ export async function ajustarEstoque(
   db: Db,
   item: {
     tipo: 'insumo' | 'variante'; id: string; quantidade: number; motivo?: string
-    operacao?: 'ajuste' | 'perda' | 'consumo' | 'inventario'
+    operacao?: 'ajuste' | 'perda' | 'consumo' | 'inventario' | 'producao'
   },
 ) {
   if (!Number.isFinite(item.quantidade) || item.quantidade === 0) throw new Error('Informe uma quantidade de ajuste diferente de zero.')
@@ -72,33 +72,35 @@ export async function listarMovimentos(
   if (dataFinal) { filters.push('m.data<=?'); params.push(`${dataFinal}T23:59:59.999Z`) }
   const filtrosExternos: string[] = []
   if (busca?.trim()) {
-    filtrosExternos.push("COALESCE(i.nome, p.nome || ' · ' || v.nome, '') LIKE ? COLLATE NOCASE")
+    filtrosExternos.push("(COALESCE(i.nome, '') LIKE ? COLLATE NOCASE OR COALESCE(v.nome, '') LIKE ? COLLATE NOCASE OR COALESCE(p.nome, '') LIKE ? COLLATE NOCASE)")
+    params.push(`%${busca.trim()}%`)
+    params.push(`%${busca.trim()}%`)
     params.push(`%${busca.trim()}%`)
   }
   if (tipoMovimento) { filtrosExternos.push('m.tipo=?'); params.push(tipoMovimento) }
   params.push(TAMANHO_PAGINA_MOVIMENTOS + 1, offset)
   const rows = await db.query<{
-    id: string; item_tipo: string; item_id: string; item_nome: string; unidade: string; fator: number; tipo: string
-    quantidade: number; saldo_resultante: number; custo_unit: number | null; data: string; motivo: string | null
+    id: string; item_tipo: string; item_id: string; item_nome: string; variante_nome: string | null; unidade: string; fator: number; tipo: string
+    quantidade: number; saldo_resultante: number; custo_unit: number | null; data: string; created_at: string; motivo: string | null
   }>(
     `WITH historico AS (
        SELECT m.*,
               SUM(m.quantidade) OVER (
-                PARTITION BY m.item_tipo, m.item_id ORDER BY m.data, m.sequencia, m.created_at, m.device_id, m.id
+                PARTITION BY m.item_tipo, m.item_id ORDER BY m.created_at, m.sequencia, m.device_id, m.id
                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
               ) AS saldo_resultante
        FROM movimento_estoque m WHERE m.deleted_at IS NULL
      )
-     SELECT m.id, m.item_tipo, m.item_id, COALESCE(i.nome, p.nome || ' · ' || v.nome) AS item_nome,
-            COALESCE(i.unidade_compra, 'pacotes') AS unidade,
+     SELECT m.id, m.item_tipo, m.item_id, COALESCE(i.nome, p.nome || ' · ' || v.nome) AS item_nome, v.nome AS variante_nome,
+            COALESCE(i.unidade_compra, 'un') AS unidade,
             COALESCE(i.fator_compra, 1) AS fator, m.tipo, m.quantidade, m.saldo_resultante,
-            m.custo_unit, m.data, m.motivo
+            m.custo_unit, m.data, m.created_at, m.motivo
      FROM historico m
      LEFT JOIN insumo i ON m.item_tipo='insumo' AND i.id=m.item_id
      LEFT JOIN produto_variante v ON m.item_tipo='variante' AND v.id=m.item_id
      LEFT JOIN produto p ON p.id=v.produto_id
      WHERE ${filters.join(' AND ')}${filtrosExternos.length ? ` AND ${filtrosExternos.join(' AND ')}` : ''}
-     ORDER BY m.data DESC, m.sequencia DESC, m.created_at DESC, m.device_id DESC, m.id DESC LIMIT ? OFFSET ?`,
+     ORDER BY m.created_at DESC, m.sequencia DESC, m.device_id DESC, m.id DESC LIMIT ? OFFSET ?`,
     params,
   )
   return {
@@ -118,7 +120,7 @@ export async function listarAlertasEstoque(db: Db) {
        FROM insumo WHERE deleted_at IS NULL AND ativo=1 AND estoque_atual<=estoque_minimo ORDER BY nome`,
     ),
     db.query<{ id: string; nome: string; saldo: number; minimo: number; unidade: string }>(
-      `SELECT v.id, p.nome || ' · ' || v.nome AS nome, v.estoque_atual AS saldo, v.estoque_minimo AS minimo, 'pacotes' AS unidade
+      `SELECT v.id, v.nome AS nome, v.estoque_atual AS saldo, v.estoque_minimo AS minimo, 'un' AS unidade
        FROM produto_variante v JOIN produto p ON p.id=v.produto_id
        WHERE v.deleted_at IS NULL AND p.deleted_at IS NULL AND v.estoque_atual<=v.estoque_minimo ORDER BY p.nome, v.nome`,
     ),

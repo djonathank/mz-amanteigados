@@ -344,7 +344,7 @@ export default function Gestao({ tela }: Props) {
           <section className="cd">
             <h2>Cadastrados</h2>
             {tela === 'clientes' && clientes.map((client) => <div className="r contact-row" key={client.id}>
-              <span>{client.nome}<small>{client.telefone || client.endereco || 'Sem contato'}</small></span>
+              <span>{capitalizarNome(client.nome)}<small>{client.telefone || client.endereco || 'Sem contato'}</small></span>
               <div className="contact-row-actions">
                 <button className="lk icon-action" type="button" aria-label={`Editar ${client.nome}`} title="Editar"
                   onClick={() => editarCadastro(client)}><Icon name="edit" /></button>
@@ -386,7 +386,7 @@ export default function Gestao({ tela }: Props) {
         id="gestao-confirmar-cancelamento"
         titulo="Cancelar pedido?"
         mensagem={<>
-          Deseja realmente cancelar o pedido de {cancelamentoPendente.cliente_nome || 'cliente não informado'}?
+          Deseja realmente cancelar o pedido de {cancelamentoPendente.cliente_nome ? capitalizarNome(cancelamentoPendente.cliente_nome) : 'cliente não informado'}?
           <small className="cancellation-reason-preview">Motivo: {motivoCancelamentoPedido.trim()}</small>
         </>}
         confirmar="Sim"
@@ -402,7 +402,7 @@ export default function Gestao({ tela }: Props) {
           <FecharModal onClick={() => setMotivoCancelamentoPendente(null)} />
           <span className="alert-icon danger"><Icon name="trash" size={26} /></span>
           <h2 id="gestao-motivo-cancelamento-titulo">Motivo do cancelamento</h2>
-          <p>Informe por que o pedido de {motivoCancelamentoPendente.cliente_nome || 'cliente não informado'} será cancelado.</p>
+          <p>Informe por que o pedido de {motivoCancelamentoPendente.cliente_nome ? capitalizarNome(motivoCancelamentoPendente.cliente_nome) : 'cliente não informado'} será cancelado.</p>
           <label className="fl">
             <small>Motivo do cancelamento (obrigatório)</small>
             <input id="gestao-motivo-cancelamento-input" autoFocus value={motivoCancelamentoPedido}
@@ -456,8 +456,14 @@ export default function Gestao({ tela }: Props) {
                 : `Nenhum pedido ${statusLabel[filtroAgenda as EncomendaRow['status']].toLocaleLowerCase('pt-BR')} encontrado.`}
             </p>
           )}
-          {encomendasVisiveis.map((order) => <div className={`order-card${pedidoDestacado === order.id ? ' order-card-new' : ''}`} id={`pedido-${order.id}`} key={order.id}>
-            <div className="order-card-top"><div className="order-avatar">{(order.cliente_nome || 'S').slice(0, 1).toUpperCase()}</div><div><b>{order.cliente_nome || 'Sem cliente'}</b><small>{order.origem === 'agora' ? 'Venda agora' : `Agendada para ${formatBRDate(order.data_entrega.slice(0, 10))}`}</small></div><span className={`order-status ${order.status}`}>{statusLabel[order.status]}</span></div>
+          {encomendasVisiveis.map((order) => <div className={`order-card${pedidoDestacado === order.id ? ' order-card-new' : ''}${order.venda_id ? ' order-card-clickable' : ''}`} id={`pedido-${order.id}`} key={order.id}
+            onClick={(event) => {
+              if (!order.venda_id || (event.target as HTMLElement).closest('a, button, input, select, textarea, [role="combobox"]')) return
+              navigate(`/venda/${order.venda_id}`)
+            }}
+            onKeyDown={(event) => { if (order.venda_id && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); navigate(`/venda/${order.venda_id}`) } }}
+            role={order.venda_id ? 'link' : undefined} tabIndex={order.venda_id ? 0 : undefined}>
+            <div className="order-card-top"><div className="order-avatar">{(order.cliente_nome || 'S').slice(0, 1).toUpperCase()}</div><div><b>{order.cliente_nome ? capitalizarNome(order.cliente_nome) : 'Sem cliente'}</b><small>{order.origem === 'agora' ? 'Venda agora' : `Agendada para ${formatBRDate(order.data_entrega.slice(0, 10))}`}</small></div><span className={`order-status ${order.status}`}>{statusLabel[order.status]}</span></div>
             <div className="order-summary"><span>Total <b>{formatBRL(order.total_cents)}</b></span></div>
             {order.observacoes && <small>{order.observacoes}</small>}
             {order.status === 'agendado' && (
@@ -473,9 +479,6 @@ export default function Gestao({ tela }: Props) {
                   setMotivoCancelamentoPendente(order)
                 }}>Cancelar pedido</button>
               </>
-            )}
-            {order.status === 'finalizado' && order.venda_id && (
-              <Link className="bt" to={`/venda/${order.venda_id}`}>Ver comprovante</Link>
             )}
           </div>)}
         </section>

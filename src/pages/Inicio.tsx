@@ -33,7 +33,9 @@ export default function Inicio() {
       try {
         const [vendas, lucro, vendasHoje, receitas, produtos, insumos, usuario] = await Promise.all([
           db.query<{ total: number }>(
-            'SELECT COALESCE(SUM(total_cents), 0) AS total FROM venda WHERE deleted_at IS NULL AND data >= ? AND data < ?',
+            `SELECT COALESCE(SUM(v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
+               WHERE tx.origem_tipo='venda' AND tx.origem_id=v.id AND tx.categoria='Taxa de pagamento' AND tx.tipo='despesa'),0)), 0) AS total
+             FROM venda v WHERE v.deleted_at IS NULL AND v.data >= ? AND v.data < ?`,
             [inicioMes, fimMes],
           ),
           db.query<{ total: number }>(

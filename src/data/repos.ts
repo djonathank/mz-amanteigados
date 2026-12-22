@@ -204,6 +204,11 @@ export async function salvarInsumo(
        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       [novoId(), 'insumo', id, 'cadastro', quantidadeBase, costPerBase(Number(i.totalCents), Number(i.quantidade), i.unidade), null, t, t, t, await proximaSequenciaMovimento(db)],
     )
+    await db.run(
+      `INSERT INTO historico_preco_insumo (id, insumo_id, data, custo_por_base, compra_id, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?)`,
+      [novoId(), id, t, costPerBase(Number(i.totalCents), Number(i.quantidade), i.unidade), null, t, t],
+    )
   })
   return id
 }
@@ -469,6 +474,7 @@ export async function registrarCompra(db: Db, c: CompraInput) {
   const { itensConvertidos, totalCents, dataCompra, vencimento, pago, formaPagamento } = prepararCompra(c)
   const id = novoId()
   const t = agora()
+  const instanteCompra = c.data === localDateString() ? t : dataCompra
   await db.transaction(async () => {
     const saldos = new Map<string, { estoque: number; custoMedio: number; unidadeBase: BaseUnit }>()
     for (const item of itensConvertidos) {
@@ -494,7 +500,7 @@ export async function registrarCompra(db: Db, c: CompraInput) {
     }
     await db.run(
       'INSERT INTO compra (id, fornecedor_id, data, total_cents, pago, forma_pagamento, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)',
-      [id, c.fornecedorId, dataCompra, totalCents, pago ? 1 : 0, formaPagamento, t, t],
+      [id, c.fornecedorId, instanteCompra, totalCents, pago ? 1 : 0, formaPagamento, t, t],
     )
     for (const item of itensConvertidos) {
       const insumo = saldos.get(item.insumoId)
@@ -505,7 +511,7 @@ export async function registrarCompra(db: Db, c: CompraInput) {
       )
       await db.run(
         'INSERT INTO historico_preco_insumo (id, insumo_id, data, custo_por_base, compra_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?)',
-        [novoId(), item.insumoId, dataCompra, item.custo, id, t, t],
+        [novoId(), item.insumoId, instanteCompra, item.custo, id, t, t],
       )
       const oldStock = insumo.estoque
       const newStock = oldStock + item.quantidadeBase
@@ -520,14 +526,14 @@ export async function registrarCompra(db: Db, c: CompraInput) {
       await db.run(
         `INSERT INTO movimento_estoque (id, item_tipo, item_id, tipo, quantidade, custo_unit, origem_id, data, created_at, updated_at, sequencia)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [novoId(), 'insumo', item.insumoId, 'compra', item.quantidadeBase, item.custo, id, dataCompra, t, t, await proximaSequenciaMovimento(db)],
+        [novoId(), 'insumo', item.insumoId, 'compra', item.quantidadeBase, item.custo, id, instanteCompra, t, t, await proximaSequenciaMovimento(db)],
       )
     }
     await db.run(
       `INSERT INTO lancamento
        (id, tipo, categoria, valor_cents, data, vencimento, pago, negocio, origem_tipo, origem_id, created_at, updated_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [novoId(), 'despesa', 'Compra de insumo', totalCents, dataCompra, vencimento, pago ? 1 : 0, 1, 'compra', id, t, t],
+      [novoId(), 'despesa', 'Compra de insumo', totalCents, instanteCompra, vencimento, pago ? 1 : 0, 1, 'compra', id, t, t],
     )
   })
   return id
@@ -980,14 +986,18 @@ export async function registrarVenda(
   const t = agora()
   const subtotal = v.itens.reduce((s, i) => s + i.quantidade * i.precoCents, 0)
   if (discount > subtotal) throw new Error('O desconto não pode ser maior que o subtotal da venda.')
-  const total = subtotal - discount
+  const totalBase = subtotal - discount
   const reason = v.motivoEstoqueNegativo?.trim() ?? ''
   const pagamentoCartao = v.forma.startsWith('cartao')
   const taxaChave = v.forma === 'cartao_credito' ? 'taxa_cartao_credito'
     : v.forma === 'cartao_debito' ? 'taxa_cartao_debito'
       : v.forma === 'pix' ? 'taxa_pix' : 'taxa_dinheiro'
   const [configTax] = await db.query<{ valor: string }>('SELECT valor FROM config WHERE chave=?', [taxaChave])
-  const taxaPercentual = Math.max(0, Number(configTax?.valor ?? 0))
+  const taxaConfigurada = Number(String(configTax?.valor ?? '0').trim().replace(',', '.'))
+  const taxaPercentual = v.forma === 'dinheiro' || !Number.isFinite(taxaConfigurada)
+    ? 0 : Math.max(0, taxaConfigurada)
+  const taxaCents = Math.round(totalBase * taxaPercentual / 100)
+  const total = totalBase + taxaCents
   await db.transaction(async () => {
     if (v.encomendaId) {
       const [existing] = await db.query<{ total: number }>(
@@ -1001,8 +1011,10 @@ export async function registrarVenda(
       [id, v.clienteId, v.encomendaId ?? null, t, discount, total, v.forma, 'pago', t, t],
     )
     for (const i of v.itens) {
-      const [variant] = await db.query<{ estoque_atual: number }>(
-        'SELECT estoque_atual FROM produto_variante WHERE id=? AND deleted_at IS NULL', [i.varianteId],
+      const [variant] = await db.query<{ estoque_atual: number; receita_id: string; peso_g: number | null; volume_ml: number | null; unidades_por_pacote: number }>(
+        `SELECT v.estoque_atual, p.receita_id, v.peso_g, v.volume_ml, v.unidades_por_pacote
+         FROM produto_variante v JOIN produto p ON p.id=v.produto_id
+         WHERE v.id=? AND v.deleted_at IS NULL AND p.deleted_at IS NULL`, [i.varianteId],
       )
       if (!variant) throw new Error('Uma variante desta venda não foi encontrada.')
       const stock = Number(variant.estoque_atual ?? 0)
@@ -1020,22 +1032,64 @@ export async function registrarVenda(
         [novoId(), 'variante', i.varianteId, 'venda', -i.quantidade, i.custoCents, null, t, reason || null, t, t, await proximaSequenciaMovimento(db)],
       )
       await db.run('UPDATE produto_variante SET estoque_atual=?, updated_at=? WHERE id=?', [stock - i.quantidade, t, i.varianteId])
+      const [recipe] = await db.query<{ rendimento_qtd: number; rendimento_unidade: string; perda_pct: number }>(
+        'SELECT rendimento_qtd, rendimento_unidade, perda_pct FROM receita WHERE id=? AND deleted_at IS NULL', [variant.receita_id],
+      )
+      if (recipe) {
+        const quantity = recipe.rendimento_unidade === 'g' ? Number(variant.peso_g ?? 0) * i.quantidade
+          : recipe.rendimento_unidade === 'ml' ? Number(variant.volume_ml ?? 0) * i.quantidade
+            : Number(variant.unidades_por_pacote ?? 0) * i.quantidade
+        const usableYield = Number(recipe.rendimento_qtd) * (1 - Number(recipe.perda_pct ?? 0))
+        if (!(usableYield > 0) || !(quantity > 0)) throw new Error('Rendimento ou quantidade da variante inválido para baixar a receita.')
+        const consumption = new Map<string, number>()
+        const expandRecipe = async (recipeId: string, outputQuantity: number, stack: Set<string>) => {
+          if (stack.has(recipeId)) throw new Error('Ciclo de sub-receitas detectado ao baixar estoque.')
+          const [currentRecipe] = await db.query<{ rendimento_qtd: number; perda_pct: number }>(
+            'SELECT rendimento_qtd, perda_pct FROM receita WHERE id=? AND deleted_at IS NULL', [recipeId],
+          )
+          if (!currentRecipe || !(Number(currentRecipe.rendimento_qtd) * (1 - Number(currentRecipe.perda_pct ?? 0)) > 0)) {
+            throw new Error('Receita ou rendimento inválido ao baixar estoque.')
+          }
+          const currentItems = await db.query<{ insumo_id: string | null; subreceita_id: string | null; quantidade_base: number }>(
+            'SELECT insumo_id, subreceita_id, quantidade_base FROM receita_item WHERE receita_id=? AND deleted_at IS NULL', [recipeId],
+          )
+          const scale = outputQuantity / (Number(currentRecipe.rendimento_qtd) * (1 - Number(currentRecipe.perda_pct ?? 0)))
+          for (const item of currentItems) {
+            const used = Number(item.quantidade_base) * scale
+            if (item.subreceita_id) await expandRecipe(item.subreceita_id, used, new Set(stack).add(recipeId))
+            else if (item.insumo_id) consumption.set(item.insumo_id, (consumption.get(item.insumo_id) ?? 0) + used)
+          }
+        }
+        await expandRecipe(variant.receita_id, quantity, new Set())
+        for (const [insumoId, consumed] of consumption) {
+          const [ingredient] = await db.query<{ estoque_atual: number; custo_medio: number }>(
+            'SELECT estoque_atual, custo_medio FROM insumo WHERE id=? AND deleted_at IS NULL', [insumoId],
+          )
+          if (!ingredient) throw new Error('Um ingrediente da receita não foi encontrado no estoque.')
+          await db.run('UPDATE insumo SET estoque_atual=?, updated_at=? WHERE id=?', [Number(ingredient.estoque_atual) - consumed, t, insumoId])
+          await db.run(
+            `INSERT INTO movimento_estoque (id, item_tipo, item_id, tipo, quantidade, custo_unit, origem_id, data, motivo, created_at, updated_at, sequencia)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+            [novoId(), 'insumo', insumoId, 'venda', -consumed, ingredient.custo_medio, id, t, 'Consumo da receita na venda', t, t, await proximaSequenciaMovimento(db)],
+          )
+        }
+      }
     }
     if (total > 0) {
       await db.run(
         `INSERT INTO lancamento
          (id, tipo, categoria, valor_cents, data, vencimento, pago, negocio, origem_tipo, origem_id, created_at, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [novoId(), 'receita', 'Venda', total, t, t,
+        [novoId(), 'receita', 'Venda', totalBase, t, t,
           1, 1, 'venda', id, t, t],
       )
     }
-    if (taxaPercentual > 0 && (v.forma === 'pix' || pagamentoCartao)) {
+    if (taxaCents > 0 && (v.forma === 'pix' || pagamentoCartao)) {
       await db.run(
         `INSERT INTO lancamento
          (id, tipo, categoria, valor_cents, data, vencimento, pago, negocio, origem_tipo, origem_id, created_at, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [novoId(), 'despesa', 'Taxa de pagamento', Math.round(total * taxaPercentual / 100), t, t, 1, 1, 'venda', id, t, t],
+        [novoId(), 'despesa', 'Taxa de pagamento', taxaCents, t, t, 1, 1, 'venda', id, t, t],
       )
     }
     await antesDeConfirmar?.(id, t)

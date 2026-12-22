@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
-import { carregarBase, custoPorUnidade, type Base } from '../data/calculos'
+import { carregarBase, custoTotalPorUnidade, type Base } from '../data/calculos'
 import { excluirProduto, salvarProduto, type VarianteRow } from '../data/repos'
 import { formatBRL } from '../domain/money'
-import { suggestedPrice } from '../domain/pricing'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { ajustarEstoque } from '../data/phase2'
 import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, useModalAcessivel } from './ui'
@@ -69,19 +68,18 @@ export default function Produtos() {
     const receitaSelecionada = base.receitas.find((item) => item.id === rec)
     if (!receitaSelecionada) return
     const margem = Number(base.config.margem_padrao || 40) / 100
-    const taxa = Number(base.config.taxa_pix || 0) / 100
     setLinhas((atuais) => atuais.map((linha) => {
       const unidades = receitaSelecionada.rendimento_unidade === 'g'
-        ? (linha.pesoG ?? 0) / 1000
+        ? linha.pesoG ?? 0
         : receitaSelecionada.rendimento_unidade === 'ml'
           ? linha.volumeMl ?? 0
           : linha.unidades
-      const custoReceita = custoPorUnidade(receitaSelecionada, base) * unidades
+      const custoReceita = custoTotalPorUnidade(receitaSelecionada, base) * unidades
       const custoEmb = [linha.embalagemInsumoId, linha.rotuloInsumoId].reduce((total, insumoId) =>
         total + (base.insumos.find((insumo) => insumo.id === insumoId)?.custo_medio ?? 0), 0)
       const custo = Math.round(custoReceita + custoEmb)
-      const novoPreco = custo > 0 && margem + taxa < 1
-        ? suggestedPrice({ custoUnitario: custo, margem, taxa })
+      const novoPreco = custo > 0
+        ? Math.round(custo * (1 + margem))
         : linha.precoCents
       return novoPreco === linha.precoCents ? linha : { ...linha, precoCents: novoPreco }
     }))
@@ -96,21 +94,21 @@ export default function Produtos() {
     : <p className="notice" role="status">Carregando produtos...</p>
 
   const margem = Number(base.config.margem_padrao || 40) / 100
-  const taxa = Number(base.config.taxa_pix || 0) / 100
   const receita = base.receitas.find((r) => r.id === rec)
   const medidaFisica = receita?.rendimento_unidade === 'g' || receita?.rendimento_unidade === 'ml'
   const quantidadeCusto = medidaFisica
     ? receita?.rendimento_unidade === 'ml' ? Number(volume) : Number(peso)
     : Number(un)
   const custoPacote = receita && quantidadeCusto > 0
-    ? Math.round(custoPorUnidade(receita, base) * quantidadeCusto)
+    ? custoTotalPorUnidade(receita, base) * quantidadeCusto
     : 0
   const embalagemCents = [embalagem, rotulo]
     .filter((id) => id !== NENHUM)
     .reduce((sum, id) => sum + (base.insumos.find((item) => item.id === id)?.custo_medio ?? 0), 0)
   const custoTotalPacote = custoPacote + embalagemCents
-  const sugerido = custoTotalPacote > 0 && margem + taxa < 1
-    ? suggestedPrice({ custoUnitario: custoTotalPacote, margem, taxa })
+  const custoTotalCentavosExibido = Math.round(custoTotalPacote)
+  const sugerido = custoTotalCentavosExibido > 0
+    ? Math.round(custoTotalCentavosExibido * (1 + margem))
     : 0
 
   function limpar() {
@@ -283,19 +281,19 @@ export default function Produtos() {
     }
     const quantity = perda ? -amount : amount
     const reason = motivoMovimento.trim()
-    if (!reason) {
+    if (perda && !reason) {
       setErro('Informe o motivo da movimentação.')
       return
     }
     try {
       await ajustarEstoque(db, {
         tipo: 'variante', id: variante.id, quantidade: quantity, motivo: reason,
-        operacao: perda ? 'perda' : 'ajuste',
+        operacao: perda ? 'perda' : 'producao',
       })
       fecharMovimento()
       await carregar()
       setErro('')
-      setConfirmacao(perda ? 'Perda registrada.' : 'Estoque atualizado.')
+      setConfirmacao(perda ? 'Perda registrada.' : 'Produção registrada.')
     } catch (error) {
       setErro(error instanceof Error ? error.message : String(error))
     }
@@ -365,12 +363,12 @@ export default function Produtos() {
         <section id="produto-stock-picker" className="alert-dialog product-stock-picker" role="dialog" aria-modal="true" aria-labelledby="produto-stock-picker-title" tabIndex={-1}>
           <FecharModal onClick={() => setAcoesEstoqueAbertas(null)} />
           <h2 id="produto-stock-picker-title">Ações de estoque</h2>
-          <p className="product-stock-picker-subtitle"><b>{produtoAcoes.nome}</b><br />Selecione a variante que deseja ajustar.</p>
+          <p className="product-stock-picker-subtitle"><b>{produtoAcoes.nome}</b><br />Selecione a variante que deseja produzir.</p>
           <div className="product-stock-picker-list">
             {variantesPagina.map((variant) => <div className="product-stock-picker-item" key={variant.id}>
-              <div><b>{variant.nome}</b><small>Saldo: {variant.estoque_atual ?? 0} pacote(s) · {formatBRL(variant.preco_cents)}</small></div>
+              <div><b>{variant.nome}</b><small>Saldo: {variant.estoque_atual ?? 0} un · {formatBRL(variant.preco_cents)}</small></div>
               <div className="product-stock-picker-actions">
-                <button className="bt o" type="button" onClick={() => abrirMovimento(variant)}>Ajustar</button>
+                <button className="bt o" type="button" onClick={() => abrirMovimento(variant)}>Produção</button>
                 <button className="bt danger-button" type="button" onClick={() => abrirMovimento(variant, true)}>Registrar perda</button>
               </div>
             </div>)}
@@ -399,8 +397,8 @@ export default function Produtos() {
         <section id="produto-movimento-dialog" className="alert-dialog stock-modal" role="dialog" aria-modal="true" aria-labelledby="produto-movimento-title" tabIndex={-1}>
           <FecharModal onClick={fecharMovimento} />
           <span className="alert-icon"><Icon name={movimentoPendente.perda ? 'trash' : 'stock'} size={26} /></span>
-          <h2 id="produto-movimento-title">{movimentoPendente.perda ? 'Registrar perda' : 'Adicionar quantidade'}</h2>
-          <p><b>{movimentoPendente.variante.nome}</b><br />Saldo atual: {movimentoPendente.variante.estoque_atual ?? 0} pacote(s)</p>
+          <h2 id="produto-movimento-title">{movimentoPendente.perda ? 'Registrar perda' : 'Registrar produção'}</h2>
+          <p><b>{movimentoPendente.variante.nome}</b><br />Saldo atual: {movimentoPendente.variante.estoque_atual ?? 0} un</p>
           <label className="stock-modal-field">
             <span>Quantidade</span>
             <input autoFocus type="text" inputMode="numeric" value={quantidadeMovimento} maxLength={6} onChange={(event) => {
@@ -409,13 +407,13 @@ export default function Produtos() {
             }} />
           </label>
           <label className="stock-modal-field">
-            <span>Motivo</span>
-            <input type="text" value={motivoMovimento} maxLength={100} onChange={(event) => setMotivoMovimento(event.target.value)} placeholder={movimentoPendente.perda ? 'Ex.: produto vencido' : 'Ex.: reposição de estoque'} />
+            <span>Motivo {movimentoPendente.perda ? '(obrigatório)' : '(opcional)'}</span>
+            <input type="text" value={motivoMovimento} maxLength={100} onChange={(event) => setMotivoMovimento(event.target.value)} placeholder={movimentoPendente.perda ? 'Ex.: produto vencido' : 'Ex.: produção do dia'} />
           </label>
           <p id="produto-saldo-previsto" className={`stock-balance-preview${perdaValida ? '' : ' error'}`}>
             Saldo atual: <b>{saldoAtualMovimento}</b>{quantidadeMovimentoValida ? <>
-              {' '}{movimentoPendente.perda ? '-' : '+'}{' '}<b>{quantidadeMovimentoNumero}</b>{' = '}<b>{saldoProjetadoMovimento}</b> pacote(s)
-            </> : ' pacote(s)'}
+              {' '}{movimentoPendente.perda ? '-' : '+'}{' '}<b>{quantidadeMovimentoNumero}</b>{' = '}<b>{saldoProjetadoMovimento}</b> un
+            </> : ' un'}
           </p>
           {saldoAtualMovimento < 0 && <p className="notice error" role="alert">O saldo atual deve ser zero antes de adicionar ou registrar perda.</p>}
           {saldoAtualMovimento >= 0 && movimentoPendente.perda && quantidadeMovimentoValida && !perdaValida &&
@@ -423,8 +421,8 @@ export default function Produtos() {
           {erro && <p className="notice error" role="alert">{erro}</p>}
           <div className="alert-actions">
             <button className="bt o" type="button" onClick={fecharMovimento}>Cancelar</button>
-            <button className="bt" type="button" disabled={saldoAtualMovimento < 0 || !quantidadeMovimentoValida || !motivoMovimento.trim() || !perdaValida} onClick={() => void ajustarVariante()}>
-              {movimentoPendente.perda ? 'Registrar perda' : 'Adicionar'}
+            <button className="bt" type="button" disabled={saldoAtualMovimento < 0 || !quantidadeMovimentoValida || (movimentoPendente.perda && !motivoMovimento.trim()) || !perdaValida} onClick={() => void ajustarVariante()}>
+              {movimentoPendente.perda ? 'Registrar perda' : 'Registrar Produção'}
             </button>
           </div>
         </section>
@@ -504,20 +502,20 @@ export default function Produtos() {
       {varianteModalAberta && <div className="alert-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setVarianteModalAberta(false)
       }}>
-        <section id="produto-variante-dialog" className="alert-dialog" role="dialog" aria-modal="true" aria-labelledby="produto-variante-title" tabIndex={-1}>
+        <section id="produto-variante-dialog" className="alert-dialog product-variant-dialog" role="dialog" aria-modal="true" aria-labelledby="produto-variante-title" tabIndex={-1}>
           <FecharModal onClick={() => setVarianteModalAberta(false)} />
           <h2 id="produto-variante-title">{editandoLinha == null ? 'Nova variante' : 'Editar variante'}</h2>
-          <Campo rotulo="Nome da variante" id="produto.variante" valor={vn} onChange={setVn} placeholder="Ex.: Pacote com 10 unidades" limite={200} minLength={1} required />
+          <Campo rotulo="Nome da variante" id="produto.variante" valor={vn} onChange={setVn} placeholder="Ex.: Unidade com 10 itens" limite={200} minLength={1} required />
           <div className="g">
-            {receita?.rendimento_unidade === 'g' && <Campo rotulo="Peso da receita no pacote (g)" id="produto.peso" valor={peso} onChange={setPeso} mascara="quantidade" />}
-            {receita?.rendimento_unidade === 'ml' && <Campo rotulo="Volume da receita no pacote (ml)" id="produto.volume" valor={volume} onChange={setVolume} mascara="quantidade" />}
+            {receita?.rendimento_unidade === 'g' && <Campo rotulo="Peso da receita por unidade (g)" id="produto.peso" valor={peso} onChange={setPeso} mascara="quantidade" />}
+            {receita?.rendimento_unidade === 'ml' && <Campo rotulo="Volume da receita por unidade (ml)" id="produto.volume" valor={volume} onChange={setVolume} mascara="quantidade" />}
             <Campo rotulo="Preço de venda (R$)" id="produto.preco" valor={preco} onChange={setPreco} mascara="dinheiro" />
           </div>
           <div className="g">
             <Selecao rotulo="Embalagem (opcional)" id="produto.insumo-embalagem" valor={embalagem} onChange={setEmbalagem} opcoes={opcoesInsumo(base, ['embalagem'])} />
             <Selecao rotulo="Rótulo (opcional)" id="produto.insumo-rotulo" valor={rotulo} onChange={setRotulo} opcoes={opcoesInsumo(base, ['rotulo'])} />
           </div>
-          {custoTotalPacote > 0 && <p className="cost-hint">Custo estimado: {formatBRL(custoTotalPacote)} · preço sugerido: {formatBRL(sugerido)}</p>}
+          {custoTotalPacote > 0 && <p className="cost-hint">Custo estimado: {formatBRL(custoTotalPacote)} · preço sugerido (custo + {Number(base.config.margem_padrao || 40)}%): {formatBRL(sugerido)}</p>}
           {sugerido > 0 && <button className="bt o" type="button" onClick={() => setPreco((sugerido / 100).toFixed(2))}>Usar preço sugerido</button>}
           <div className="alert-actions">
             <button className="bt o" type="button" onClick={() => setVarianteModalAberta(false)}>Cancelar</button>

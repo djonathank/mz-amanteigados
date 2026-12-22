@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
-import { carregarBase, custoDaVariante, custoPorUnidade, type Base } from '../data/calculos'
+import { carregarBase, custoDaVariante, custoTotalPorUnidade, type Base } from '../data/calculos'
 import { atualizarPrecoVariante } from '../data/repos'
 import { formatBRL } from '../domain/money'
-import { profit, realMargin, suggestedPrice, unitCost } from '../domain/pricing'
+import { profit, realMargin, unitCost } from '../domain/pricing'
 import { AlertaConclusao, Campo, MensagemModal, Selecao } from './ui'
 
 const resumirNomeProduto = (nome: string, limite = 40) => {
@@ -22,7 +22,6 @@ export default function Precificacao() {
   const [custoReceita, setCustoReceita] = useState('')
   const [pacotes, setPacotes] = useState('')
   const [margem, setMargem] = useState('40')
-  const [formaPagamento, setFormaPagamento] = useState<'pix' | 'cartao_credito' | 'cartao_debito' | 'dinheiro'>('pix')
   const [aumento, setAumento] = useState(10)
   const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState('')
@@ -41,7 +40,7 @@ export default function Precificacao() {
       setVarianteId(padrao)
       if (receitaSelecionada) {
         const rendimentoUtil = receitaSelecionada.rendimento_qtd * (1 - receitaSelecionada.perda_pct)
-        const custoTotal = custoPorUnidade(receitaSelecionada, dados) * rendimentoUtil / 100
+        const custoTotal = custoTotalPorUnidade(receitaSelecionada, dados) * rendimentoUtil / 100
         setCustoReceita(Number.isFinite(custoTotal) ? custoTotal.toFixed(2) : '')
         setPacotes(String(Math.round(rendimentoUtil)))
       } else {
@@ -55,25 +54,6 @@ export default function Precificacao() {
     })
     return () => { ativo = false }
   }, [db, search])
-
-  const taxaCartao = formaPagamento === 'cartao_credito'
-    ? base?.config.taxa_cartao_credito
-    : formaPagamento === 'cartao_debito'
-      ? base?.config.taxa_cartao_debito
-      : undefined
-  const taxa = formaPagamento === 'cartao_credito' || formaPagamento === 'cartao_debito'
-    ? taxaCartao === undefined ? Number.NaN : Number(taxaCartao)
-      : formaPagamento === 'pix' ? Number(base?.config.taxa_pix ?? 0) : 0
-  const rotuloTaxaCartaoCredito = base?.config.taxa_cartao_credito === undefined
-    ? 'Não configurada' : `${Number(base.config.taxa_cartao_credito)}%`
-  const rotuloTaxaCartaoDebito = base?.config.taxa_cartao_debito === undefined
-    ? 'Não configurada' : `${Number(base.config.taxa_cartao_debito)}%`
-  const opcoesPagamento: [string, string][] = [
-    ['pix', `Pix (${Number(base?.config.taxa_pix ?? 0)}%)`],
-    ['cartao_credito', `Cartão de crédito (${rotuloTaxaCartaoCredito})`],
-    ['cartao_debito', `Cartão de débito (${rotuloTaxaCartaoDebito})`],
-    ['dinheiro', 'Dinheiro (0%)'],
-  ]
 
   const variante = base?.variantes.find((item) => item.id === varianteId)
   const receita = variante ? base?.receitas.find((item) => item.id === variante.receita_id) : undefined
@@ -96,11 +76,10 @@ export default function Precificacao() {
     && custoManualValido
     && Number.isInteger(quantidadePacotes) && quantidadePacotes > 0 && quantidadePacotes <= 999
     && Number.isFinite(margemNumero) && margemNumero >= 0 && margemNumero <= 100
-    && Number.isFinite(taxa) && taxa >= 0 && taxa <= 100 && margemNumero + taxa < 100
   let preco = 0
   if (valido) {
     try {
-      preco = suggestedPrice({ custoUnitario: custoPacote, margem: margemNumero / 100, taxa: taxa / 100 })
+      preco = Math.round(Math.round(custoPacote) * (1 + margemNumero / 100))
     } catch (e) {
       calculoErro = e instanceof Error ? e.message : String(e)
     }
@@ -109,7 +88,7 @@ export default function Precificacao() {
   const simulacao = useMemo(() => {
     if (!base || !receita || !variante || !(Number.isFinite(aumento) && aumento >= 0)
       || !(Number.isFinite(margemNumero) && margemNumero >= 0 && margemNumero <= 100
-        && Number.isFinite(taxa) && taxa >= 0 && taxa <= 100 && margemNumero + taxa < 100)) {
+        )) {
       return { itens: [], erro: '' }
     }
     try {
@@ -130,15 +109,15 @@ export default function Precificacao() {
           ? { ...item, custo_medio: item.custo_medio * (1 + aumento / 100) }
           : item),
       }
-      const novoCusto = custoDaVariante(variante, comAumento)
-      const resultado = suggestedPrice({ custoUnitario: novoCusto, margem: margemNumero / 100, taxa: taxa / 100 })
+      const novoCusto = Math.round(custoDaVariante(variante, comAumento))
+      const resultado = Math.round(novoCusto * (1 + margemNumero / 100))
       return { insumo, custoNovo: novoCusto, precoNovo: resultado, delta: novoCusto - custoPacote }
     })
     return { itens, erro: '' }
     } catch (e) {
       return { itens: [], erro: e instanceof Error ? e.message : String(e) }
     }
-  }, [aumento, base, custoPacote, margemNumero, receita, taxa, variante])
+  }, [aumento, base, custoPacote, margemNumero, receita, variante])
   const simulacoes = simulacao.itens
   const erroCalculado = calculoErro || simulacao.erro
   const erroVisivel = erro || (erroCalculado === erroCalculadoFechado ? '' : erroCalculado)
@@ -188,7 +167,7 @@ export default function Precificacao() {
             onChange={(id) => { setVarianteId(id); setAviso('') }}
             opcoes={[['manual', 'Informar custo da receita'], ...base.variantes.map((item) => [item.id, resumirNomeProduto(`${item.nome}`)])] as [string, string][]}
           />
-          {variante && <p className="helper">Produto: {variante.nome} · custo inclui ingredientes, tempo de preparo, gás, embalagem e rótulo.</p>}
+          {variante && <p className="helper">Produto: {variante.nome} · custo calculado com base na receita e nos custos vinculados ao produto.</p>}
         </div>
       )}
       <div className="hero">
@@ -196,11 +175,11 @@ export default function Precificacao() {
         <b data-testid="preco.resultado">{valido && !calculoErro ? formatBRL(preco) : '--'}</b>
         {valido && !calculoErro && (
           <small>
-            custo {formatBRL(custoPacote)} · lucro {formatBRL(profit(preco, custoPacote, taxa / 100))} ·
-            margem real {(realMargin(preco, custoPacote, taxa / 100) * 100).toFixed(1).replace('.', ',')}%
+            custo {formatBRL(custoPacote)} · lucro {formatBRL(profit(preco, Math.round(custoPacote)))} ·
+            margem real {(realMargin(preco, Math.round(custoPacote)) * 100).toFixed(1).replace('.', ',')}%
           </small>
         )}
-        {!valido && !erro && <small>Confira o custo, o rendimento e se a margem mais as taxas ficam abaixo de 100%.</small>}
+        {!valido && !erro && <small>Confira o custo, o rendimento e o acréscimo sobre o custo.</small>}
       </div>
       <div className="cd">
         <h2>Simular preço</h2>
@@ -212,28 +191,14 @@ export default function Precificacao() {
               mascara="inteiro" onChange={(value) => { setPacotes(value); setErro(''); setErroCalculadoFechado('') }} maxDigitos={3} />
           </>
         )}
-        <div className="g">
-          <Campo rotulo="Margem de lucro (%)" id="preco.margem" valor={margem} mascara="percentual"
-            onChange={(value) => { setMargem(value); setErro(''); setErroCalculadoFechado('') }} maxDigitos={5} />
-          <Selecao
-            rotulo="Forma de pagamento"
-            id="preco.forma-pagamento"
-            valor={formaPagamento}
-            onChange={(value) => {
-              if (value === 'pix' || value === 'cartao_credito' || value === 'cartao_debito' || value === 'dinheiro') setFormaPagamento(value)
-            }}
-            opcoes={opcoesPagamento}
-          />
-        </div>
-        {/* <p className="helper">
-          A margem inicial vem de Custos. A taxa considera a tarifa do meio de pagamento selecionado; dinheiro não tem taxa.
-        </p> */}
+        <Campo rotulo="Acréscimo sobre o custo (%)" id="preco.margem" valor={margem} mascara="percentual"
+          onChange={(value) => { setMargem(value); setErro(''); setErroCalculadoFechado('') }} maxDigitos={5} />
         {variante && <>
           {campo('Aumento simulado de cada insumo (%)', aumento, setAumento, 'aumento-insumo')}
           <p className="helper">Veja como o custo e o preço sugerido mudariam se cada insumo usado nesta receita subir esse percentual.</p>
           {simulacao.erro && <p className="notice error" role="alert">{simulacao.erro}</p>}
           {simulacoes.map(({ insumo, custoNovo, precoNovo, delta }) => <div className="r" key={insumo.id}>
-            <span>{insumo.nome}<small>Custo do pacote {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
+            <span>{insumo.nome}<small>Custo por unidade {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
             <b>{formatBRL(precoNovo)}</b>
           </div>)}
         </>}

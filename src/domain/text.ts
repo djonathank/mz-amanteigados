@@ -1,8 +1,7 @@
 export function capitalizarNome(texto: string): string {
   const palavras = texto.trim().toLocaleLowerCase('pt-BR').split(/\s+/).filter(Boolean)
-  return palavras.map((palavra, index) => index === 0
-    ? palavra.charAt(0).toLocaleUpperCase('pt-BR') + palavra.slice(1)
-    : palavra).join(' ')
+  return palavras.map((palavra) =>
+    palavra.charAt(0).toLocaleUpperCase('pt-BR') + palavra.slice(1)).join(' ')
 }
 
 export function formatarTelefone(valor: string): string {
