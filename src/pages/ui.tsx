@@ -57,6 +57,10 @@ export function useModalAcessivel(aberto: boolean, aoFechar: () => void, seletor
     const modal = document.querySelector<HTMLElement>(seletor)
     if (!modal) return
     const focoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const overflowAnterior = document.body.style.overflow
+    const overscrollAnterior = document.body.style.overscrollBehavior
+    document.body.style.overflow = 'hidden'
+    document.body.style.overscrollBehavior = 'none'
     const obterFocaveis = () => [...modal.querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
     )].filter((element) => element.getAttribute('aria-hidden') !== 'true')
@@ -97,6 +101,8 @@ export function useModalAcessivel(aberto: boolean, aoFechar: () => void, seletor
     return () => {
       cancelAnimationFrame(animation)
       document.removeEventListener('keydown', keydown)
+      document.body.style.overflow = overflowAnterior
+      document.body.style.overscrollBehavior = overscrollAnterior
       if (focoAnterior?.isConnected) focoAnterior.focus()
     }
   }, [aberto, seletor])

@@ -134,7 +134,7 @@ export default function App() {
 function Rotas() {
   const location = useLocation()
   const db = useDb()
-  // const google = useGoogleSync()
+  const google = useGoogleSync()
   const [perfil, setPerfil] = useState<string | null>(null)
   // const [rotaSincronizada, setRotaSincronizada] = useState<string | null>(null)
   const loginForcado = Boolean(
@@ -209,8 +209,8 @@ function Rotas() {
     }
   }, [db])
 
-  if (perfil === null) return <AppLoading />
-  const precisaConfigurarPerfil = !perfil || loginForcado
+  if (perfil === null || !google.autenticacaoPronta) return <AppLoading />
+  const precisaConfigurarPerfil = !perfil || !google.email || loginForcado
   if (precisaConfigurarPerfil && location.pathname !== '/login' && location.pathname !== '/primeiro-acesso') return <Navigate to="/login" replace />
   if (!precisaConfigurarPerfil && location.pathname === '/login' && !loginForcado) return <Navigate to="/" replace />
   // if (rotaSincronizada !== location.pathname) return <AppLoading />

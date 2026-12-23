@@ -4,7 +4,7 @@ import { useDb } from '../data/DbContext'
 import { carregarBase, custoDaVariante, custoTotalPorUnidade, type Base } from '../data/calculos'
 import { atualizarPrecoVariante } from '../data/repos'
 import { formatBRL } from '../domain/money'
-import { profit, realMargin, unitCost } from '../domain/pricing'
+import { profit, unitCost } from '../domain/pricing'
 import { AlertaConclusao, Campo, MensagemModal, Selecao } from './ui'
 
 const resumirNomeProduto = (nome: string, limite = 40) => {
@@ -119,6 +119,21 @@ export default function Precificacao() {
     }
   }, [aumento, base, custoPacote, margemNumero, receita, variante])
   const simulacoes = simulacao.itens
+  const custoSimuladoProduto = simulacoes.length && variante && base
+    ? (() => {
+        const ids = new Set(simulacoes.map(({ insumo }) => insumo.id))
+        const baseSimulada: Base = {
+          ...base,
+          insumos: base.insumos.map((insumo) => ids.has(insumo.id)
+            ? { ...insumo, custo_medio: insumo.custo_medio * (1 + aumento / 100) }
+            : insumo),
+        }
+        return custoDaVariante(variante, baseSimulada)
+      })()
+    : custoPacote
+  const precoSimuladoProduto = valido
+    ? Math.round(Math.round(custoSimuladoProduto) * (1 + margemNumero / 100))
+    : 0
   const erroCalculado = calculoErro || simulacao.erro
   const erroVisivel = erro || (erroCalculado === erroCalculadoFechado ? '' : erroCalculado)
 
@@ -172,11 +187,11 @@ export default function Precificacao() {
       )}
       <div className="hero">
         <small>Preço sugerido {variante ? 'por produto' : 'por produto'}</small>
-        <b data-testid="preco.resultado">{valido && !calculoErro ? formatBRL(preco) : '--'}</b>
+        <b data-testid="preco.resultado">{valido && !calculoErro ? formatBRL(variante ? precoSimuladoProduto : preco) : '--'}</b>
         {valido && !calculoErro && (
           <small>
-            custo {formatBRL(custoPacote)} · lucro {formatBRL(profit(preco, Math.round(custoPacote)))} ·
-            margem real {(realMargin(preco, Math.round(custoPacote)) * 100).toFixed(1).replace('.', ',')}%
+            custo {formatBRL(variante ? custoSimuladoProduto : custoPacote)} · lucro {formatBRL(profit(variante ? precoSimuladoProduto : preco, Math.round(variante ? custoSimuladoProduto : custoPacote)))} ·
+            margem padrão {margemNumero.toFixed(1).replace('.', ',')}%
           </small>
         )}
         {!valido && !erro && <small>Confira o custo, o rendimento e o acréscimo sobre o custo.</small>}
@@ -198,7 +213,7 @@ export default function Precificacao() {
           <p className="helper">Veja como o custo e o preço sugerido mudariam se cada insumo usado nesta receita subir esse percentual.</p>
           {simulacao.erro && <p className="notice error" role="alert">{simulacao.erro}</p>}
           {simulacoes.map(({ insumo, custoNovo, precoNovo, delta }) => <div className="r" key={insumo.id}>
-            <span>{insumo.nome}<small>Custo por unidade {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
+            <span>{insumo.nome}<small>Impacto no produto: custo {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
             <b>{formatBRL(precoNovo)}</b>
           </div>)}
         </>}
