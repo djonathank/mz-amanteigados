@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #f6eee0;
   --cd: #fffdf8;
   --ink: #3b2111;
@@ -869,6 +869,8 @@ h2 {
 .ingredient-add-panel {
   margin-top: 12px;
   padding: 13px;
+  min-width: 0;
+  box-sizing: border-box;
   border: 1px solid var(--ln);
   border-radius: 14px;
   background: color-mix(in srgb, var(--cd) 72%, var(--bg));
@@ -1552,7 +1554,7 @@ textarea {
 }
 
 .category-color-option.additional.selected::after {
-  content: "✓";
+  content: "âœ“";
   display: grid;
   min-height: 38px;
   place-items: center;
@@ -2145,10 +2147,13 @@ h3,
 
 .ingredient-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(132px, 0.8fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 10px;
+  min-width: 0;
 }
+
+.ingredient-controls > * { min-width: 0; }
 
 .ingredient-selector {
   grid-column: 1 / -1;
@@ -2164,7 +2169,11 @@ h3,
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
+  padding: 0 12px;
   line-height: 1.2;
+  box-sizing: border-box;
+  margin-top: 0;
+  transform: translateY(-12px);
 }
 
 .ingredient-controls .add-line .i { flex: 0 0 auto; }
@@ -2525,7 +2534,7 @@ a.bt {
   .date-picker-heading { margin-right: -14px; margin-left: -14px; padding-right: 48px; padding-left: 14px; }
 }
 
-.form-dialog .bt {
+.form-dialog .bt:not(.add-line) {
   width: 100%;
 }
 
@@ -2821,7 +2830,8 @@ a.bt {
 .scheduled-heading { justify-content: space-between; gap: 12px; }
 .scheduled-heading h2 { margin-bottom: 2px; color: #3b2111; }
 .scheduled-heading .sb { margin: 0; color: #735338; font-size: 13px; }
-.scheduled-count { padding: 5px 9px; border: 1px solid #d7b688; border-radius: 99px; color: #6c421f; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.scheduled-count { padding: 5px 9px; border: 1px solid #d7b688; border-radius: 99px; color: #6c421f; font-size: 12px; font-weight: 700; white-space: nowrap;
+  padding-inline: 10px; }
 .scheduled-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 18px 0 15px; }
 .scheduled-metrics > div { min-width: 0; padding: 10px; border: 1px solid #e5cda9; border-radius: 13px; background: rgba(255,255,255,.68); }
 .scheduled-metrics small { display: block; color: #735338; font-size: 11px; }
@@ -3085,3 +3095,5 @@ a.bt {
     -webkit-print-color-adjust: exact;
   }
 }
+
+

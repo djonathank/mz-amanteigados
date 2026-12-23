@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import {
   corCategoriaValida, excluirCategoriaFinanceira, listarCategoriasFinanceiras,
@@ -25,6 +25,7 @@ const resumirNome = (nome: string) => Array.from(nome).length > 20 ? `${Array.fr
 export default function Categorias() {
   const db = useDb()
   const location = useLocation()
+  const navigate = useNavigate()
   const [formularioAberto, setFormularioAberto] = useState(false)
   const [categorias, setCategorias] = useState<CategoriaFinanceira[]>([])
   const [nome, setNome] = useState('')
@@ -68,8 +69,8 @@ export default function Categorias() {
     setMostrarCoresAdicionais(false)
     setEditando(null)
     setFormularioAberto(false)
-    if (window.location.hash === '#categoria-form') {
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+    if (location.hash === '#categoria-form') {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true })
     }
   }
 

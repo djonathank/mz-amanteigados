@@ -368,7 +368,7 @@ export default function Produtos() {
             {variantesPagina.map((variant) => <div className="product-stock-picker-item" key={variant.id}>
               <div><b>{variant.nome}</b><small>Saldo: {variant.estoque_atual ?? 0} un · {formatBRL(variant.preco_cents)}</small></div>
               <div className="product-stock-picker-actions">
-                <button className="bt o" type="button" onClick={() => abrirMovimento(variant)}>Produção</button>
+                <button className="bt o" type="button" onClick={() => abrirMovimento(variant)}>Registrar produção</button>
                 <button className="bt danger-button" type="button" onClick={() => abrirMovimento(variant, true)}>Registrar perda</button>
               </div>
             </div>)}

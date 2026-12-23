@@ -55,7 +55,7 @@ export default function Custos() {
     setErro('')
     try {
       await salvarConfig(db, valores)
-      setConfirmacao('Custos salvos. A hora de trabalho entra no cálculo quando a receita tiver tempo de preparo.')
+      setConfirmacao('Custos e taxas salvos.')
     } catch (error) {
       setErro(error instanceof Error ? error.message : String(error))
     } finally {

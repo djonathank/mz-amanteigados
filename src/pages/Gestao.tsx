@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import {
@@ -188,7 +188,7 @@ export default function Gestao({ tela }: Props) {
     && normalizarNomeContato(nome.trim()) === nome.trim()
     && endereco.length <= 200 && normalizarTextoCadastro(endereco) === endereco
     && observacoes.length <= 200 && normalizarTextoCadastro(observacoes) === observacoes
-    && digitosContato.length === 11
+    && (digitosContato.length === 11 || (digitosContato.length === 10 && digitosContato[2] !== '9'))
     && (tela !== 'clientes' || dataNascimentoValida(aniversario))
 
   const salvarConta = async () => {

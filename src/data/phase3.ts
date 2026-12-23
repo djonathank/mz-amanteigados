@@ -1,4 +1,4 @@
-import { canTransition, type OrderStatus } from '../domain/orders'
+﻿import { canTransition, type OrderStatus } from '../domain/orders'
 import { capitalizarNome, formatarTelefone } from '../domain/text'
 import { localDateString } from '../domain/date'
 import type { Db } from './db'
@@ -22,8 +22,10 @@ const validarTextoOpcional = (valor: string | null, campo: string) => {
 }
 const validarTelefone = (valor: string | null, campo: string) => {
   const digitos = (valor ?? '').replace(/\D/g, '')
-  if (digitos.length < 11 || digitos.length > 11) {
-    throw new Error(`${campo} deve conter 11 números.`)
+  const telefone = digitos.slice(2)
+  const tamanhoValido = digitos.length === 11 || (digitos.length === 10 && telefone[0] !== '9')
+  if (!tamanhoValido) {
+    throw new Error(`${campo}: números iniciados por 9 precisam de 9 dígitos após o DDD; os demais aceitam 8 ou 9.`)
   }
   return digitos ? formatarTelefone(digitos) : ''
 }
