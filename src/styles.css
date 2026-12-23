@@ -1868,6 +1868,24 @@ textarea {
   word-break: normal;
 }
 
+.home-attention { margin: 14px 0; }
+.home-attention h2 { margin: 0 0 9px; }
+.home-attention-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.home-attention-card { display: grid; min-width: 0; gap: 4px; padding: 13px; color: var(--ink); text-decoration: none; }
+.home-attention-card span { color: var(--mu); font-size: 12px; font-weight: 700; }
+.home-attention-card b { font: 700 24px/1.1 var(--display-font); color: var(--br); }
+.home-attention-card small { font-size: 11px; }
+.home-more-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; text-decoration: none; }
+.pricing-simulation { margin: 12px 0; padding: 13px; border: 1px solid var(--ln); border-radius: 14px; background: color-mix(in srgb, var(--cd) 72%, var(--bg)); }
+.pricing-simulation h3 { margin: 0 0 8px; color: var(--br); font-size: 14px; }
+.pricing-simulation .r { gap: 10px; padding: 6px 0; }
+.pricing-simulation .r span { min-width: 0; }
+.pricing-simulation > small { display: block; margin-top: 7px; color: var(--mu); }
+
+@media (max-width: 359px) {
+  .home-attention-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .notice {
   margin: 12px 0;
   padding: 13px 15px;

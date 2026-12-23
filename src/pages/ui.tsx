@@ -3,6 +3,11 @@ import { formatarNumeroMascarado, limitarDigitos, normalizarDinheiroInterativo, 
 
 type CampoProps = { rotulo: string; id: string; valor: string | number; onChange: (v: string) => void; tipo?: string; passo?: string; limite?: number; maxDigitos?: number; minimo?: number; maximo?: number; min?: string | number; minLength?: number; required?: boolean; disabled?: boolean; readOnly?: boolean; inputMode?: 'numeric' | 'decimal' }
 
+let modalScrollLocks = 0
+let overflowAnteriorBody = ''
+let overflowAnteriorHtml = ''
+let overscrollAnteriorBody = ''
+
 const ICONOS = {
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
   recipe: <><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6" /></>,
@@ -57,10 +62,15 @@ export function useModalAcessivel(aberto: boolean, aoFechar: () => void, seletor
     const modal = document.querySelector<HTMLElement>(seletor)
     if (!modal) return
     const focoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const overflowAnterior = document.body.style.overflow
-    const overscrollAnterior = document.body.style.overscrollBehavior
-    document.body.style.overflow = 'hidden'
-    document.body.style.overscrollBehavior = 'none'
+    if (modalScrollLocks === 0) {
+      overflowAnteriorBody = document.body.style.overflow
+      overflowAnteriorHtml = document.documentElement.style.overflow
+      overscrollAnteriorBody = document.body.style.overscrollBehavior
+      document.body.style.overflow = 'hidden'
+      document.documentElement.style.overflow = 'hidden'
+      document.body.style.overscrollBehavior = 'none'
+    }
+    modalScrollLocks += 1
     const obterFocaveis = () => [...modal.querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
     )].filter((element) => element.getAttribute('aria-hidden') !== 'true')
@@ -101,8 +111,12 @@ export function useModalAcessivel(aberto: boolean, aoFechar: () => void, seletor
     return () => {
       cancelAnimationFrame(animation)
       document.removeEventListener('keydown', keydown)
-      document.body.style.overflow = overflowAnterior
-      document.body.style.overscrollBehavior = overscrollAnterior
+      modalScrollLocks = Math.max(0, modalScrollLocks - 1)
+      if (modalScrollLocks === 0) {
+        document.body.style.overflow = overflowAnteriorBody
+        document.documentElement.style.overflow = overflowAnteriorHtml
+        document.body.style.overscrollBehavior = overscrollAnteriorBody
+      }
       if (focoAnterior?.isConnected) focoAnterior.focus()
     }
   }, [aberto, seletor])
