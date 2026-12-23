@@ -5,7 +5,7 @@ import { carregarBase, type Base } from '../data/calculos'
 import { ajustarEstoque, listarMovimentos } from '../data/phase2'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDateTime } from '../domain/date'
-import { AlertaConclusao, FecharModal, Icon, Selecao, useModalAcessivel } from './ui'
+import { AlertaConclusao, BarraBusca, ContadorResultados, EstadoVazio, FecharModal, Icon, Selecao, useModalAcessivel } from './ui'
 
 type Modo = 'producao' | 'perda'
 
@@ -17,6 +17,22 @@ interface MovimentoProducao {
   tipo: string
   data: string
   motivo: string | null
+}
+
+const nomePeriodo = (data: string) => {
+  const hoje = new Date()
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+  const valor = new Date(data)
+  if (valor >= inicioHoje) return 'Hoje'
+  const inicioOntem = new Date(inicioHoje)
+  inicioOntem.setDate(inicioOntem.getDate() - 1)
+  if (valor >= inicioOntem) return 'Ontem'
+  const inicioSemana = new Date(inicioHoje)
+  inicioSemana.setDate(inicioSemana.getDate() - 6)
+  if (valor >= inicioSemana) return 'Esta semana'
+  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+  if (valor >= inicioMes) return 'Este mês'
+  return valor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
 }
 
 export default function Producao() {
@@ -31,6 +47,7 @@ export default function Producao() {
   const [confirmacao, setConfirmacao] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [formAberto, setFormAberto] = useState(false)
+  const [busca, setBusca] = useState('')
 
   const carregar = useCallback(async () => {
     const [dados, producoes, perdas] = await Promise.all([
@@ -101,6 +118,15 @@ export default function Producao() {
     setFormAberto(true)
   }
 
+  const termoHistorico = busca.trim().toLocaleLowerCase('pt-BR')
+  const historicoFiltrado = termoHistorico
+    ? historico.filter((item) =>
+      `${item.item_nome} ${item.variante_nome ?? ''} ${item.motivo ?? ''}`
+        .toLocaleLowerCase('pt-BR')
+        .includes(termoHistorico)
+    )
+    : historico
+
   return (
     <>
       <Link className="back-link" to="/mais">‹ Mais</Link>
@@ -123,11 +149,23 @@ export default function Producao() {
       </section>
 
       <section className="cd production-history">
-        <div className="section-heading"><h2>Movimentações recentes</h2></div>
-        {historico.length === 0
-          ? <p className="notice">Nenhuma produção ou perda registrada.</p>
-          : historico.map((item) => (
-            <div className="production-history-row" key={item.id}>
+        <div className="section-heading">
+          <h2>Movimentações recentes</h2>
+          <ContadorResultados quantidade={historicoFiltrado.length} entidade="movimentaçõe" />
+        </div>
+        <BarraBusca value={busca} onChange={setBusca} placeholder="Buscar movimentação..." label="Buscar movimentação" />
+        {historicoFiltrado.length === 0
+          ? <EstadoVazio
+            titulo={busca.trim() ? 'Nenhuma movimentação encontrada' : 'Nenhuma movimentação'}
+            descricao={busca.trim() ? 'Tente buscar por outro produto ou motivo.' : 'Produções e perdas aparecerão aqui.'}
+            icon="stock"
+          />
+          : historicoFiltrado.map((item, index) => (
+            <div key={item.id}>
+              {(index === 0 || nomePeriodo(historicoFiltrado[index - 1].data) !== nomePeriodo(item.data)) && (
+                <div className="list-period-heading">{nomePeriodo(item.data)}</div>
+              )}
+            <div className="production-history-row">
               <span className={`production-history-icon ${item.tipo}`}>
                 <Icon name={item.tipo === 'perda' ? 'trash' : 'stock'} size={18} />
               </span>
@@ -138,6 +176,7 @@ export default function Producao() {
               <strong className={item.tipo === 'perda' ? 'signed-negative' : 'signed-positive'}>
                 {item.quantidade > 0 ? '+' : ''}{item.quantidade} un
               </strong>
+            </div>
             </div>
           ))}
       </section>
@@ -151,7 +190,7 @@ export default function Producao() {
             <span className="alert-icon"><Icon name={modo === 'perda' ? 'trash' : 'stock'} size={26} /></span>
             <h2 id="producao-form-title">{modo === 'perda' ? 'Registrar perda' : 'Registrar produção'}</h2>
             <Selecao
-              rotulo="Produto"
+              rotulo="Variante"
               id="producao.variante"
               valor={varianteId}
               onChange={(value) => {

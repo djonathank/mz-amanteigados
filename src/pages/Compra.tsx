@@ -9,7 +9,7 @@ import {
 import { baseOf, costPerBase, formatQuantity, toBase, type Unit } from '../domain/units'
 import { weightedAverageCost } from '../domain/cost'
 import { listarFornecedores, type FornecedorRow } from '../data/phase3'
-import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
+import { AlertaConclusao, BarraBusca, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDate, localDateString } from '../domain/date'
@@ -43,7 +43,10 @@ export default function Compra() {
   const [fornecedores, setFornecedores] = useState<FornecedorRow[]>([])
   const [compras, setCompras] = useState<CompraRow[]>([])
   const [comprasCanceladas, setComprasCanceladas] = useState<CompraRow[]>([])
-  const [statusCompra, setStatusCompra] = useState<StatusCompra>('todas')
+  const [statusCompra, setStatusCompra] = useState<StatusCompra>(() => {
+    const saved = localStorage.getItem('mz-compras-filtro-status')
+    return saved === 'pagas' || saved === 'pendentes' || saved === 'canceladas' ? saved : 'todas'
+  })
   const [linhas, setLinhas] = useState<LinhaCompra[]>([novaLinha()])
   const [fornecedor, setFornecedor] = useState('')
   const [pago, setPago] = useState('1')
@@ -54,6 +57,11 @@ export default function Compra() {
   const [filtroFornecedor, setFiltroFornecedor] = useState('')
   const [dataInicial, setDataInicial] = useState('')
   const [dataFinal, setDataFinal] = useState('')
+  const [ordenacaoCompra, setOrdenacaoCompra] = useState<'data' | 'valor' | 'nome'>('data')
+
+  useEffect(() => {
+    localStorage.setItem('mz-compras-filtro-status', statusCompra)
+  }, [statusCompra])
   const [compraDetalhe, setCompraDetalhe] = useState<CompraRow | null>(null)
   const [itensDetalhe, setItensDetalhe] = useState<CompraItemRow[]>([])
   const [compraEditando, setCompraEditando] = useState<CompraRow | null>(null)
@@ -247,6 +255,8 @@ export default function Compra() {
     .filter((compra) => !busca || `${compra.itens} ${compra.fornecedor_nome ?? ''}`
       .toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')))
     .sort((a, b) => {
+      if (ordenacaoCompra === 'valor') return b.total_cents - a.total_cents
+      if (ordenacaoCompra === 'nome') return (a.itens || '').localeCompare(b.itens || '')
       const prioridadeA = a.cancelada_em ? 2 : a.pago ? 1 : 0
       const prioridadeB = b.cancelada_em ? 2 : b.pago ? 1 : 0
       return b.data.slice(0, 10).localeCompare(a.data.slice(0, 10)) || prioridadeA - prioridadeB
@@ -385,13 +395,28 @@ export default function Compra() {
           <div className="search-field"><Icon name="stock" /><input aria-label="Buscar compra" placeholder="Buscar insumo ou fornecedor" value={busca} onChange={(event) => setBusca(event.target.value)} /></div>
           <div className="purchase-supplier"><Selecao rotulo="Fornecedor" id="compra.filtro-fornecedor" valor={filtroFornecedor || 'todos'} onChange={(value) => setFiltroFornecedor(value === 'todos' ? '' : value)}
             opcoes={[['todos', 'Todos'], ...fornecedores.map((row) => [row.id, row.nome] as [string, string])]} /></div>
+          <Selecao rotulo="Ordenar por" id="compras.ordenacao" valor={ordenacaoCompra} onChange={(value) => setOrdenacaoCompra(value as 'data' | 'valor' | 'nome')}
+            opcoes={[['data', 'Mais recentes'], ['valor', 'Maior valor'], ['nome', 'Nome']]} />
           <SeletorData rotulo="De" id="compras.data-inicial" valor={dataInicial} max={dataFinal || localDateString()} onChange={(valor) => {
             setDataInicial(valor)
             if (dataFinal && dataFinal < valor) setDataFinal(valor)
           }} />
           <SeletorData rotulo="Até" id="compras.data-final" valor={dataFinal} min={dataInicial} max={localDateString()} onChange={setDataFinal} />
         </div>
-        {!comprasExibidas.length && <p className="notice">Nenhuma compra encontrada para estes filtros.</p>}
+        <div className="list-toolbar-summary">
+          {/* <ContadorResultados quantidade={comprasExibidas.length} entidade="compra" /> */}
+          {(busca || filtroFornecedor || dataInicial || dataFinal || statusCompra !== 'todas' || ordenacaoCompra !== 'data') && (
+            <button type="button" className="lk" onClick={() => {
+              setBusca('')
+              setFiltroFornecedor('')
+              setDataInicial('')
+              setDataFinal('')
+              setStatusCompra('todas')
+              setOrdenacaoCompra('data')
+            }}>Limpar filtros</button>
+          )}
+        </div>
+        {!comprasExibidas.length && <EstadoVazio titulo="Nenhuma compra encontrada" descricao="Altere os filtros ou registre uma nova compra." icon="cart" />}
         {comprasExibidas.map((compra) => <article className="purchase-row" key={compra.id}>
           <div><b>{compra.itens}</b><small>
             <span>{compra.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compra.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
@@ -408,12 +433,16 @@ export default function Compra() {
               </span>
             })()}
           </small></div>
-          <strong>{formatBRL(compra.total_cents)}</strong>
+          <strong className="signed-negative">-{formatBRL(compra.total_cents)}</strong>
           <button className="lk" type="button" onClick={() => void abrirDetalhe(compra)}>Detalhes</button>
         </article>)}
       </section>}
-      {carregando && <p className="notice" role="status">Carregando insumos e compras...</p>}
-      {!carregando && !insumos.length && <p className="notice">Cadastre um insumo na tela Estoque antes de registrar uma compra.</p>}
+      {carregando && <div className="cd"><CarregandoLinhas quantidade={4} /></div>}
+      {!carregando && !insumos.length && <EstadoVazio
+        titulo="Nenhum insumo cadastrado"
+        descricao="Cadastre um insumo na tela Estoque antes de registrar uma compra."
+        icon="stock"
+      />}
       {formAberto && insumos.length > 0 && <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) fecharFormulario() }}><section className="cd add-dialog form-dialog" id="compra-form" role="dialog" aria-modal="true" aria-labelledby="compra-form-title" tabIndex={-1}>
           <FecharModal onClick={fecharFormulario} />
           <h2 id="compra-form-title">{compraEditando ? 'Editar compra não paga' : 'Registrar compra'}</h2>
@@ -535,7 +564,7 @@ export default function Compra() {
           <p>{compraDetalhe.fornecedor_nome ?? 'Sem fornecedor'} · {new Date(compraDetalhe.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
           <div className="purchase-detail-items">{itensDetalhe.map((item) => <div className="r" key={item.id}>
             <span>{item.insumo_nome}<small>{formatQuantity(item.quantidade_base)} {item.unidade_base} · {formatBRLUnitario(item.total_cents / item.quantidade_base)} por {item.unidade_base}</small></span>
-            <b>{formatBRL(item.total_cents)}</b>
+            <b className="signed-negative">-{formatBRL(item.total_cents)}</b>
           </div>)}</div>
           <div className="purchase-total"><span>Total</span><b>{formatBRL(compraDetalhe.total_cents)}</b></div>
           <p>Situação: <b>{compraDetalhe.cancelada_em ? 'Cancelada' : compraDetalhe.pago ? 'Paga' : 'Não paga'}</b></p>

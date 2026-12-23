@@ -11,7 +11,7 @@ import { formatBRL } from '../domain/money'
 import { toBase, type Unit } from '../domain/units'
 import { capitalizarNome } from '../domain/text'
 import type { Receita } from '../domain/types'
-import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, MensagemModal, Selecao, useModalAcessivel } from './ui'
+import { AlertaConclusao, BarraBusca, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, MensagemModal, Selecao, useModalAcessivel } from './ui'
 
 interface Linha {
   tipo: 'insumo' | 'subreceita'
@@ -83,6 +83,8 @@ export default function Receitas() {
   const [formAberto, setFormAberto] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [receitaPendente, setReceitaPendente] = useState<ReceitaRow | null>(null)
+  const [busca, setBusca] = useState('')
+  const [limiteLista, setLimiteLista] = useState(12)
 
   const carregar = useCallback(async () => {
     const [listaInsumos, listaReceitas, listaItens, configuracao] = await Promise.all([
@@ -276,6 +278,14 @@ export default function Receitas() {
   useModalAcessivel(Boolean(receitaPendente), () => setReceitaPendente(null), '#receita-confirmar-exclusao')
   useModalAcessivel(formAberto, limpar, '#receita-form')
 
+  const receitasFiltradas = useMemo(() => {
+    const termo = busca.trim().toLocaleLowerCase('pt-BR')
+    return termo
+      ? receitas.filter((recipe) => recipe.nome.toLocaleLowerCase('pt-BR').includes(termo))
+      : receitas
+  }, [busca, receitas])
+  const receitasVisiveis = receitasFiltradas.slice(0, limiteLista)
+
   return (
     <>
       <AlertaConclusao mensagem={aviso} onConcluir={() => setAviso('')} />
@@ -283,10 +293,18 @@ export default function Receitas() {
       <h1>Receitas</h1>
       <p className="sb">Fichas técnicas e custos das receitas</p>
       <div className="cd">
-        <div className="section-heading"><h2>Suas fichas técnicas</h2></div>
-        {carregando && <p className="notice" role="status">Carregando receitas...</p>}
-        {!carregando && receitas.length === 0 && <p className="notice">Nenhuma receita cadastrada.</p>}
-        {!carregando && receitas.map((recipe) => {
+        <div className="section-heading">
+          <h2>Suas fichas técnicas</h2>
+          <ContadorResultados quantidade={receitasFiltradas.length} entidade="receita" />
+        </div>
+        <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(12) }} placeholder="Buscar receita..." label="Buscar receita" />
+        {carregando && <CarregandoLinhas quantidade={4} />}
+        {!carregando && receitasFiltradas.length === 0 && <EstadoVazio
+          titulo={receitas.length ? 'Nenhuma receita encontrada' : 'Nenhuma receita cadastrada'}
+          descricao={receitas.length ? 'Tente buscar por outro nome.' : 'Cadastre a primeira ficha técnica.'}
+          icon="recipe"
+        />}
+        {!carregando && receitasVisiveis.map((recipe) => {
           let custoTotalPorUnidadeBase = 0
           let avisoCusto = ''
           try {
@@ -313,6 +331,11 @@ export default function Receitas() {
             </div>
           )
         })}
+        {!carregando && receitasFiltradas.length > receitasVisiveis.length && (
+          <button className="bt o list-load-more" type="button" onClick={() => setLimiteLista((limite) => limite + 12)}>
+            Carregar mais receitas
+          </button>
+        )}
       </div>
       {formAberto && <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) limpar() }}><section className="add-dialog form-dialog" id="receita-form" role="dialog" aria-modal="true" aria-labelledby="receita-form-title">
         <FecharModal onClick={limpar} />

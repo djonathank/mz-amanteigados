@@ -6,7 +6,7 @@ import { excluirProduto, salvarProduto, type VarianteRow } from '../data/repos'
 import { formatBRL } from '../domain/money'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { ajustarEstoque } from '../data/phase2'
-import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, useModalAcessivel } from './ui'
+import { AlertaConclusao, BarraBusca, Campo, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, useModalAcessivel } from './ui'
 
 interface Linha {
   id?: string
@@ -54,6 +54,8 @@ export default function Produtos() {
   const [varianteModalAberta, setVarianteModalAberta] = useState(false)
   const [quantidadeMovimento, setQuantidadeMovimento] = useState('')
   const [motivoMovimento, setMotivoMovimento] = useState('')
+  const [busca, setBusca] = useState('')
+  const [limiteLista, setLimiteLista] = useState(12)
 
   const carregar = useCallback(async () => {
     const b = await carregarBase(db)
@@ -236,6 +238,12 @@ export default function Produtos() {
     v.produto_id,
     { id: v.produto_id, nome: v.produto_nome, receitaId: v.receita_id, variantes: base.variantes.filter((item) => item.produto_id === v.produto_id) },
   ])).values())
+  const termoProdutos = busca.trim().toLocaleLowerCase('pt-BR')
+  const produtosFiltrados = termoProdutos
+    ? produtos.filter((produto) => produto.nome.toLocaleLowerCase('pt-BR').includes(termoProdutos)
+      || produto.variantes.some((variante) => variante.nome.toLocaleLowerCase('pt-BR').includes(termoProdutos)))
+    : produtos
+  const produtosVisiveis = produtosFiltrados.slice(0, limiteLista)
   const produtoAcoes = produtos.find((produto) => produto.id === acoesEstoqueAbertas)
   const variantesFiltradas = produtoAcoes?.variantes ?? []
   const totalPaginasVariantes = Math.max(1, Math.ceil(variantesFiltradas.length / 6))
@@ -332,9 +340,14 @@ export default function Produtos() {
       <h1>Produtos à venda</h1>
       <p className="sb">Ligue cada receita às embalagens, rótulos e preços</p>
       <div className="cd">
-        <div className="section-heading"><h2>Seus produtos</h2><span className="pl">{produtos.length} cadastrado(s)</span></div>
-        {!produtos.length && <p className="notice">Nenhum produto cadastrado. Cadastre uma receita antes de criar produtos.</p>}
-        {produtos.map((produto) => (
+        <div className="section-heading"><h2>Seus produtos</h2><ContadorResultados quantidade={produtosFiltrados.length} entidade="produto" /></div>
+        <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(12) }} placeholder="Buscar produto ou variante..." label="Buscar produto" />
+        {!produtosFiltrados.length && <EstadoVazio
+          titulo={produtos.length ? 'Nenhum produto encontrado' : 'Nenhum produto cadastrado'}
+          descricao={produtos.length ? 'Tente buscar por outro nome.' : 'Cadastre uma receita antes de criar produtos.'}
+          icon="box"
+        />}
+        {produtosVisiveis.map((produto) => (
           <div className="product-row" key={produto.id}>
             <span className="ic" aria-hidden="true"><Icon name="box" /></span>
             <div className="product-row-content"><b className="product-name" title={produto.nome}>{produto.nome}</b>{produto.variantes.map((variant) => (
@@ -356,6 +369,11 @@ export default function Produtos() {
             </div>
           </div>
         ))}
+        {produtosFiltrados.length > produtosVisiveis.length && (
+          <button className="bt o list-load-more" type="button" onClick={() => setLimiteLista((limite) => limite + 12)}>
+            Carregar mais produtos
+          </button>
+        )}
       </div>
       {produtoAcoes && <div className="alert-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setAcoesEstoqueAbertas(null)

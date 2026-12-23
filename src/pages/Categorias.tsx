@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import {
   corCategoriaValida, excluirCategoriaFinanceira, listarCategoriasFinanceiras,
   salvarCategoriaFinanceira, type CategoriaFinanceira,
 } from '../data/categorias'
-import { ConfirmacaoAcao, FecharModal, Icon, MensagemModal, useModalAcessivel } from './ui'
+import { BarraBusca, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, Icon, MensagemModal, useModalAcessivel } from './ui'
 
 const COR_PADRAO = '#704214'
 const CORES_INICIAIS = [
@@ -38,6 +38,8 @@ export default function Categorias() {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [mensagem, setMensagem] = useState('')
+  const [busca, setBusca] = useState('')
+  const [limiteLista, setLimiteLista] = useState(20)
 
   const carregar = useCallback(async () => {
     setCategorias(await listarCategoriasFinanceiras(db))
@@ -128,6 +130,12 @@ export default function Categorias() {
 
   useModalAcessivel(formularioAberto, limpar, '#categoria-form')
   useModalAcessivel(Boolean(excluir), () => setExcluir(null), '#categoria-excluir')
+  const categoriasFiltradas = useMemo(() => {
+    const termo = busca.trim().toLocaleLowerCase('pt-BR')
+    return categorias
+      .filter((categoria) => !termo || categoria.nome.toLocaleLowerCase('pt-BR').includes(termo))
+      .slice(0, limiteLista)
+  }, [busca, categorias, limiteLista])
 
   return (
     <>
@@ -138,10 +146,16 @@ export default function Categorias() {
       <section className="cd">
         <div className="section-heading">
           <h2>Categorias financeiras</h2>
+          <ContadorResultados quantidade={categoriasFiltradas.length} entidade="categoria" />
         </div>
-        {carregando && <p className="notice" role="status">Carregando categorias...</p>}
-        {!carregando && !categorias.length && <p className="notice">Nenhuma categoria cadastrada. Crie uma para usar em receitas ou despesas.</p>}
-        {categorias.map((categoria) => (
+        <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(20) }} placeholder="Buscar categoria..." label="Buscar categoria" />
+        {carregando && <CarregandoLinhas quantidade={4} />}
+        {!carregando && !categoriasFiltradas.length && <EstadoVazio
+          titulo={categorias.length ? 'Nenhuma categoria encontrada' : 'Nenhuma categoria cadastrada'}
+          descricao={categorias.length ? 'Tente buscar por outro nome.' : 'Crie uma categoria para receitas ou despesas.'}
+          icon="tag"
+        />}
+        {categoriasFiltradas.map((categoria) => (
           <div className="r category-row" key={categoria.id}>
             <span className="category-name">
               <i className="category-color-dot" style={{ backgroundColor: categoria.cor }} aria-hidden="true" />
@@ -155,6 +169,11 @@ export default function Categorias() {
             </div>
           </div>
         ))}
+        {categorias.length > categoriasFiltradas.length && (
+          <button className="bt o list-load-more" type="button" onClick={() => setLimiteLista((limite) => limite + 20)}>
+            Carregar mais categorias
+          </button>
+        )}
       </section>
 
       {formularioAberto ? (

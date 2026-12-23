@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { lerConfig, salvarConfig } from '../data/repos'
-import { Campo, MensagemModal } from './ui'
+import { Campo, CarregandoLinhas, MensagemModal } from './ui'
 
 const CAMPOS: [string, string, string, 'dinheiro' | 'percentual'][] = [
   ['hora_trabalho', 'Valor da hora trabalhada (R$)', '20', 'dinheiro'],
@@ -70,7 +70,7 @@ export default function Custos() {
       <Link className="back-link" to="/mais">‹ Mais</Link>
       <h1>Custos</h1>
       <p className="sb">Valores usados para calcular o preço dos produtos</p>
-      {carregando ? <p className="notice" role="status">Carregando custos...</p> : (
+      {carregando ? <div className="cd"><CarregandoLinhas quantidade={3} /></div> : (
         <div className="cd">
           <h2>Custos e taxas</h2>
           <div className="settings-grid costs-settings-grid">

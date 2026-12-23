@@ -10,7 +10,7 @@ import {
 import { formatBRL } from '../domain/money'
 import { formatBRDate, localDateString } from '../domain/date'
 import { capitalizarNome, formatarTelefone } from '../domain/text'
-import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, MensagemModal, Selecao, SeletorData, useModalAcessivel } from './ui'
+import { AlertaConclusao, BarraBusca, Campo, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, MensagemModal, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { listarCategoriasFinanceiras, type CategoriaFinanceira } from '../data/categorias'
 
 type Tela = 'clientes' | 'fornecedores' | 'encomendas' | 'financeiro'
@@ -23,6 +23,21 @@ const padraoData = () => localDateString()
 const STATUS_ENCOMENDA: [string, string][] = [['todos', 'Todos'], ['agendado', 'Agendado'], ['finalizado', 'Finalizado'], ['cancelado', 'Cancelado']]
 const statusLabel: Record<EncomendaRow['status'], string> = {
   agendado: 'Agendado', finalizado: 'Finalizado', cancelado: 'Cancelado',
+}
+const periodoRegistro = (data: string) => {
+  const hoje = new Date()
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+  const valor = new Date(data)
+  if (valor >= inicioHoje) return 'Hoje'
+  const inicioOntem = new Date(inicioHoje)
+  inicioOntem.setDate(inicioOntem.getDate() - 1)
+  if (valor >= inicioOntem) return 'Ontem'
+  const inicioSemana = new Date(inicioHoje)
+  inicioSemana.setDate(inicioSemana.getDate() - 6)
+  if (valor >= inicioSemana) return 'Esta semana'
+  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+  if (valor >= inicioMes) return 'Este mês'
+  return valor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
 }
 const statusOrdem: Record<EncomendaRow['status'], number> = {
   agendado: 0, finalizado: 1, cancelado: 2,
@@ -78,6 +93,8 @@ export default function Gestao({ tela }: Props) {
   const [estoquePendente, setEstoquePendente] = useState<{ pedido: EncomendaRow; mensagem: string } | null>(null)
   const [motivoEstoque, setMotivoEstoque] = useState('')
   const [pedidoDestacado, setPedidoDestacado] = useState('')
+  const [busca, setBusca] = useState('')
+  const [limiteLista, setLimiteLista] = useState(20)
 
   useEffect(() => {
     const state = location.state as { pedidoAgendado?: boolean; encomendaId?: string } | null
@@ -176,12 +193,24 @@ export default function Gestao({ tela }: Props) {
   const encomendasListadas = encomendas
   const coresCategoria = useMemo(() => new Map(categorias.map((category) => [category.nome.toLocaleLowerCase('pt-BR'), category.cor])), [categorias])
   const diasAgenda = useMemo(() => Array.from(new Set(encomendasAbertas.map((order) => order.data_entrega.slice(0, 10)))).slice(0, 7), [encomendasAbertas])
+  const termoBusca = busca.trim().toLocaleLowerCase('pt-BR')
   const encomendasVisiveis = useMemo(() => encomendasListadas
     .filter((order) =>
-      (filtroAgenda === 'todos' || order.status === filtroAgenda) && (!diaSelecionado || order.data_entrega.slice(0, 10) === diaSelecionado)
+      (filtroAgenda === 'todos' || order.status === filtroAgenda)
+      && (!diaSelecionado || order.data_entrega.slice(0, 10) === diaSelecionado)
+      && (!termoBusca || `${order.cliente_nome ?? ''} ${order.observacoes ?? ''}`.toLocaleLowerCase('pt-BR').includes(termoBusca))
     )
     .sort((a, b) => a.data_entrega.localeCompare(b.data_entrega) || (statusOrdem[a.status] ?? 99) - (statusOrdem[b.status] ?? 99)),
-    [diaSelecionado, encomendasListadas, filtroAgenda])
+    [diaSelecionado, encomendasListadas, filtroAgenda, termoBusca])
+  const clientesFiltrados = useMemo(() => clientes.filter((client) =>
+    !termoBusca || `${client.nome} ${client.telefone ?? ''} ${client.endereco ?? ''}`.toLocaleLowerCase('pt-BR').includes(termoBusca)
+  ).slice(0, limiteLista), [clientes, termoBusca, limiteLista])
+  const fornecedoresFiltrados = useMemo(() => fornecedores.filter((supplier) =>
+    !termoBusca || `${supplier.nome} ${supplier.contato ?? ''} ${supplier.endereco ?? ''}`.toLocaleLowerCase('pt-BR').includes(termoBusca)
+  ).slice(0, limiteLista), [fornecedores, termoBusca, limiteLista])
+  const lancamentosFiltrados = useMemo(() => lancamentos.filter((entry) =>
+    !termoBusca || `${entry.descricao ?? ''} ${entry.categoria ?? ''} ${entry.tipo}`.toLocaleLowerCase('pt-BR').includes(termoBusca)
+  ).slice(0, limiteLista), [lancamentos, termoBusca, limiteLista])
   const totalAgendado = encomendasAbertas.reduce((sum, order) => sum + Math.max(0, order.total_cents - order.recebido_cents), 0)
   const digitosContato = contato.replace(/\D/g, '')
   const dadosContatoValidos = nome.trim().length >= 2 && nome.trim().length <= 60
@@ -342,8 +371,14 @@ export default function Gestao({ tela }: Props) {
             </div>
           </section></div>}
           <section className="cd">
-            <h2>Cadastrados</h2>
-            {tela === 'clientes' && clientes.map((client) => <div className="r contact-row" key={client.id}>
+            <div className="section-heading">
+              <h2>Cadastrados</h2>
+              <ContadorResultados quantidade={tela === 'clientes' ? clientesFiltrados.length : fornecedoresFiltrados.length} entidade={tela === 'clientes' ? 'cliente' : 'fornecedor'} />
+            </div>
+            <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(20) }}
+              placeholder={tela === 'clientes' ? 'Buscar cliente...' : 'Buscar fornecedor...'}
+              label={tela === 'clientes' ? 'Buscar cliente' : 'Buscar fornecedor'} />
+            {tela === 'clientes' && clientesFiltrados.map((client) => <div className="r contact-row" key={client.id}>
               <span>{capitalizarNome(client.nome)}<small>{client.telefone || client.endereco || 'Sem contato'}</small></span>
               <div className="contact-row-actions">
                 <button className="lk icon-action" type="button" aria-label={`Editar ${client.nome}`} title="Editar"
@@ -352,8 +387,12 @@ export default function Gestao({ tela }: Props) {
                   onClick={() => setExclusaoPendente({ tipo: 'cliente', row: client })}><Icon name="trash" /></button>
               </div>
             </div>)}
-            {tela === 'clientes' && !clientes.length && <p className="notice">Nenhum cliente cadastrado.</p>}
-            {tela === 'fornecedores' && fornecedores.map((supplier) => <div className="r contact-row" key={supplier.id}>
+            {tela === 'clientes' && !clientesFiltrados.length && <EstadoVazio
+              titulo={clientes.length ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
+              descricao={clientes.length ? 'Tente buscar por outro nome ou telefone.' : 'Cadastre o primeiro cliente.'}
+              icon="users"
+            />}
+            {tela === 'fornecedores' && fornecedoresFiltrados.map((supplier) => <div className="r contact-row" key={supplier.id}>
               <span>{supplier.nome}
                 <small>{supplier.contato || 'Sem contato'}</small>
                 {supplier.endereco && <small>{supplier.endereco}</small>}
@@ -365,7 +404,17 @@ export default function Gestao({ tela }: Props) {
                   onClick={() => setExclusaoPendente({ tipo: 'fornecedor', row: supplier })}><Icon name="trash" /></button>
               </div>
             </div>)}
-            {tela === 'fornecedores' && !fornecedores.length && <p className="notice">Nenhum fornecedor cadastrado.</p>}
+            {tela === 'fornecedores' && !fornecedoresFiltrados.length && <EstadoVazio
+              titulo={fornecedores.length ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
+              descricao={fornecedores.length ? 'Tente buscar por outro nome ou contato.' : 'Cadastre o primeiro fornecedor.'}
+              icon="truck"
+            />}
+            {(tela === 'clientes' && clientes.length > clientesFiltrados.length)
+              || (tela === 'fornecedores' && fornecedores.length > fornecedoresFiltrados.length)
+              ? <button className="bt o list-load-more" type="button" onClick={() => setLimiteLista((limite) => limite + 20)}>
+                  Carregar mais
+                </button>
+              : null}
           </section>
         </>
       )}
@@ -448,13 +497,23 @@ export default function Gestao({ tela }: Props) {
           <div className="scheduled-filters" aria-label="Filtrar pedidos">{STATUS_ENCOMENDA.map(([value, label]) => <button key={value} type="button" aria-pressed={filtroAgenda === value} className={filtroAgenda === value ? 'selected' : ''} onClick={() => setFiltroAgenda(value)}>{label}</button>)}</div>
         </section>
         <section className="cd">
-          {!encomendas.length && <p className="notice">Nenhum pedido registrado. Faça uma venda agendada na tela Vendas para começar.</p>}
+          <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(20) }}
+            placeholder="Buscar cliente ou pedido..." label="Buscar pedido" />
+          {(busca || filtroAgenda !== 'todos' || diaSelecionado) && (
+            <button type="button" className="lk list-clear-filters" onClick={() => {
+              setBusca('')
+              setFiltroAgenda('todos')
+              setDiaSelecionado('')
+            }}>Limpar filtros</button>
+          )}
+          {/* <ContadorResultados quantidade={encomendasVisiveis.length} entidade="pedido" /> */}
+          {!encomendas.length && <EstadoVazio titulo="Nenhum pedido registrado" descricao="Faça uma venda agendada na tela Vendas." icon="calendar" />}
           {!!encomendas.length && !encomendasVisiveis.length && (
-            <p className="notice">
-              {filtroAgenda === 'todos'
-                ? 'Nenhum pedido encontrado para os filtros selecionados.'
-                : `Nenhum pedido ${statusLabel[filtroAgenda as EncomendaRow['status']].toLocaleLowerCase('pt-BR')} encontrado.`}
-            </p>
+            <EstadoVazio
+              titulo="Nenhum pedido encontrado"
+              descricao="Altere os filtros, a data ou o termo de busca."
+              icon="calendar"
+            />
           )}
           {encomendasVisiveis.map((order) => <div className={`order-card${pedidoDestacado === order.id ? ' order-card-new' : ''}${order.venda_id ? ' order-card-clickable' : ''}`} id={`pedido-${order.id}`} key={order.id}
             onClick={(event) => {
@@ -510,9 +569,22 @@ export default function Gestao({ tela }: Props) {
             data-testid="financeiro.salvar">{salvando ? 'Salvando...' : 'Salvar lançamento'}</button>
         </section></div>}
         <section className="cd">
-          <h2>Movimentações</h2>
-          {!lancamentos.length && <p className="notice">Ainda não há lançamentos financeiros.</p>}
-          {lancamentos.map((entry) => <div className="r" key={entry.id}>
+          <div className="section-heading">
+            <h2>Movimentações</h2>
+            <ContadorResultados quantidade={lancamentosFiltrados.length} entidade="movimentaçõe" />
+          </div>
+          <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(20) }}
+            placeholder="Buscar movimentação..." label="Buscar movimentação financeira" />
+          {!lancamentosFiltrados.length && <EstadoVazio
+            titulo={lancamentos.length ? 'Nenhuma movimentação encontrada' : 'Ainda não há lançamentos'}
+            descricao={lancamentos.length ? 'Tente buscar por outro nome ou categoria.' : 'Cadastre a primeira receita ou despesa.'}
+            icon="cost"
+          />}
+          {lancamentosFiltrados.map((entry, index) => <div key={entry.id}>
+            {(index === 0 || periodoRegistro(lancamentosFiltrados[index - 1].data) !== periodoRegistro(entry.data)) && (
+              <div className="list-period-heading">{periodoRegistro(entry.data)}</div>
+            )}
+            <div className="r">
             <span className="finance-category-label">
               <span className="finance-category-name">{!entry.origem_tipo && entry.descricao ? entry.descricao : entry.categoria || entry.tipo}
                 {entry.categoria && (entry.categoria === 'Categoria excluída'
@@ -532,7 +604,13 @@ export default function Gestao({ tela }: Props) {
               try { await excluirLancamento(db, entry.id); await carregar(); setConfirmacao('Lançamento removido.') }
               catch (error) { setErro(error instanceof Error ? error.message : String(error)) }
             }}>Excluir</button>}
+            </div>
           </div>)}
+          {lancamentos.length > lancamentosFiltrados.length && (
+            <button className="bt o list-load-more" type="button" onClick={() => setLimiteLista((limite) => limite + 20)}>
+              Carregar mais movimentações
+            </button>
+          )}
         </section>
       </>}
     </>

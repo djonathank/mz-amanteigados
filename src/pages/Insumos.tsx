@@ -5,10 +5,26 @@ import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { baseOf, formatQuantity, toBase, type Unit } from '../domain/units'
 import { ajustarEstoque, definirEstoqueMinimoInsumo, listarAlertasEstoque, listarMovimentos } from '../data/phase2'
 import { gerarCsv } from '../data/reports'
-import { AlertaConclusao, Campo, ConfirmacaoAcao, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
+import { AlertaConclusao, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { filtrarEntradaNumerica, filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDateTime, localDateString } from '../domain/date'
+
+const periodoMovimento = (data: string) => {
+  const hoje = new Date()
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+  const valor = new Date(data)
+  if (valor >= inicioHoje) return 'Hoje'
+  const inicioOntem = new Date(inicioHoje)
+  inicioOntem.setDate(inicioOntem.getDate() - 1)
+  if (valor >= inicioOntem) return 'Ontem'
+  const inicioSemana = new Date(inicioHoje)
+  inicioSemana.setDate(inicioSemana.getDate() - 6)
+  if (valor >= inicioSemana) return 'Esta semana'
+  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+  if (valor >= inicioMes) return 'Este mês'
+  return valor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+}
 
 const UNIDADES: [string, string][] = [
   ['kg', 'Quilograma'],
@@ -87,11 +103,21 @@ export default function Insumos() {
   const [erro, setErro] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [filtro, setFiltro] = useState('')
-  const [apenasReposicao, setApenasReposicao] = useState(false)
-  const [tipoFiltro, setTipoFiltro] = useState('todos')
-  const [ordenacao, setOrdenacao] = useState('nome')
+  const [apenasReposicao, setApenasReposicao] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('mz-estoque-filtros') || '{}').apenasReposicao === true } catch { return false }
+  })
+  const [tipoFiltro, setTipoFiltro] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('mz-estoque-filtros') || '{}').tipoFiltro || 'todos' } catch { return 'todos' }
+  })
+  const [ordenacao, setOrdenacao] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('mz-estoque-filtros') || '{}').ordenacao || 'nome' } catch { return 'nome' }
+  })
   const [filtroMovimento, setFiltroMovimento] = useState('')
   const [tipoMovimentoFiltro, setTipoMovimentoFiltro] = useState('todos')
+
+  useEffect(() => {
+    localStorage.setItem('mz-estoque-filtros', JSON.stringify({ apenasReposicao, tipoFiltro, ordenacao }))
+  }, [apenasReposicao, tipoFiltro, ordenacao])
   const [dataInicialMovimento, setDataInicialMovimento] = useState('')
   const [dataFinalMovimento, setDataFinalMovimento] = useState('')
   const [acoesAbertasId, setAcoesAbertasId] = useState<string | null>(null)
@@ -630,6 +656,16 @@ export default function Insumos() {
         <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
           opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
       </div>
+      <div className="list-toolbar-summary">
+        {(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome') && (
+          <button type="button" className="lk" onClick={() => {
+            setFiltro('')
+            setApenasReposicao(false)
+            setTipoFiltro('todos')
+            setOrdenacao('nome')
+          }}>Limpar filtros</button>
+        )}
+      </div>
       {alertas.some((item) => item.tipo === 'variante') && <div className="cd">
         <h2>Produtos acabados para reposição</h2>
         {alertas.filter((item) => item.tipo === 'variante').map((item) => <div className="r" key={item.id}>
@@ -638,7 +674,10 @@ export default function Insumos() {
         </div>)}
       </div>}
       <div className="cd">
-        <div className="section-heading"><h2>Insumos</h2><span className="pl">{lista.length} {lista.length === 1 ? 'item' : 'itens'}</span></div>
+        <div className="section-heading"><h2>Insumos</h2>
+        <ContadorResultados quantidade={itensVisiveis.length} entidade="insumo" />
+        {/* <span className="pl">{lista.length} {lista.length === 1 ? 'item' : 'itens'}</span> */}
+        </div>
         {carregando && <p className="notice" role="status">Carregando insumos...</p>}
         {!carregando && lista.length === 0 && <p className="notice">Cadastre seu primeiro insumo, por exemplo manteiga.</p>}
         {!carregando && lista.length > 0 && itensVisiveis.length === 0
@@ -678,6 +717,7 @@ export default function Insumos() {
       <div className="cd stock-movements">
         <div className="section-heading">
           <h2>Movimentações recentes</h2>
+          <ContadorResultados quantidade={movimentosVisiveis.length} entidade="movimentaçõe" />
           {/* <button className="bt o" type="button" disabled={exportandoMovimentos}
             onClick={() => void exportarMovimentos()}>
             {exportandoMovimentos ? 'Preparando CSV...' : 'Exportar CSV'}
@@ -697,11 +737,23 @@ export default function Insumos() {
           }} />
           <SeletorData rotulo="Até" id="estoque.movimentos.data-final" valor={dataFinalMovimento} min={dataInicialMovimento} max={localDateString()} onChange={setDataFinalMovimento} />
         </div>
+        {(filtroMovimento || tipoMovimentoFiltro !== 'todos' || dataInicialMovimento || dataFinalMovimento) && (
+          <button type="button" className="lk list-clear-filters" onClick={() => {
+            setFiltroMovimento('')
+            setTipoMovimentoFiltro('todos')
+            setDataInicialMovimento('')
+            setDataFinalMovimento('')
+          }}>Limpar filtros</button>
+        )}
         <p className="helper">Exibindo {movimentosLista.length} {movimentosLista.length === 1 ? 'movimentação' : 'movimentações'}.</p>
-        {carregandoMovimentos && <p className="notice" role="status">Carregando movimentações...</p>}
-        {!carregandoMovimentos && !movimentosLista.length && <p className="notice">As movimentações aparecerão aqui após compras, ajustes e vendas.</p>}
-        {movimentosLista.length > 0 && movimentosVisiveis.length === 0 && <p className="notice">Nenhuma movimentação encontrada para estes filtros.</p>}
-        {movimentosVisiveis.map((movement) => <div className="r" key={movement.id}>
+        {carregandoMovimentos && <CarregandoLinhas quantidade={4} />}
+        {!carregandoMovimentos && !movimentosLista.length && <EstadoVazio titulo="Sem movimentações" descricao="Compras, ajustes e vendas aparecerão aqui." icon="stock" />}
+        {movimentosLista.length > 0 && movimentosVisiveis.length === 0 && <EstadoVazio titulo="Nada encontrado" descricao="Tente alterar os filtros desta movimentação." icon="stock" />}
+        {movimentosVisiveis.map((movement, index) => <div key={movement.id}>
+          {(index === 0 || periodoMovimento(movimentosVisiveis[index - 1].created_at) !== periodoMovimento(movement.created_at)) && (
+            <div className="list-period-heading">{periodoMovimento(movement.created_at)}</div>
+          )}
+          <div className="r">
           <span className="stock-row-label" title={movement.item_nome}><span className="stock-row-name">{movement.item_tipo === 'variante' ? movement.variante_nome : movement.item_nome}</span><small>
             {FILTROS_MOVIMENTO.find(([type]) => type === movement.tipo)?.[1] ?? movement.tipo} · {formatBRDateTime(movement.created_at)}
             <br />Saldo anterior: {formatQuantity(movement.saldo_resultante - movement.quantidade)} {movement.unidade} → Saldo atual: {formatQuantity(movement.saldo_resultante)} {movement.unidade}
@@ -709,6 +761,7 @@ export default function Insumos() {
           <b className={movement.quantidade > 0 ? 'signed-positive' : 'signed-negative'}>
             {movement.quantidade > 0 ? '+' : ''}{formatQuantity(movement.quantidade)} {movement.unidade}
           </b>
+          </div>
         </div>)}
         {movimentosTemMais && <button className="bt o" type="button" disabled={carregandoMaisMovimentos}
           onClick={() => void carregarMaisMovimentos()}>

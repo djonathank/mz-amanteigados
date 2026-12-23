@@ -42,6 +42,106 @@ export function Icon({ name, size = 20 }: { name: keyof typeof ICONOS; size?: nu
   )
 }
 
+export function EstadoVazio({
+  titulo,
+  descricao,
+  icon = 'box',
+}: {
+  titulo: string
+  descricao: string
+  icon?: keyof typeof ICONOS
+}) {
+  return (
+    <div className="ui-empty" role="status">
+      <span className="ui-empty-icon"><Icon name={icon} size={20} /></span>
+      <b>{titulo}</b>
+      <small>{descricao}</small>
+    </div>
+  )
+}
+
+export function CarregandoLinhas({ quantidade = 3 }: { quantidade?: number }) {
+  return (
+    <div className="ui-loading" role="status" aria-label="Carregando">
+      {Array.from({ length: quantidade }, (_, index) => <span key={index} />)}
+    </div>
+  )
+}
+
+export function BarraBusca({
+  value,
+  onChange,
+  placeholder,
+  label = 'Buscar',
+  onClear,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  label?: string
+  onClear?: () => void
+}) {
+  return (
+    <div className="list-toolbar">
+      <span className="list-search-icon"><Icon name="stock" size={18} /></span>
+      <input
+        className="list-search"
+        aria-label={label}
+        value={value}
+        maxLength={200}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value && (
+        <button
+          type="button"
+          className="list-search-clear"
+          aria-label="Limpar busca"
+          onClick={() => {
+            onChange('')
+            onClear?.()
+          }}
+        >
+          <Icon name="close" size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function ContadorResultados({ quantidade, entidade = 'resultado' }: { quantidade: number; entidade?: string }) {
+  const nome = entidade === 'movimentação' ? 'movimentação' : entidade
+  return (
+    <span className="list-result-count" role="status">
+      {quantidade} {nome}{entidade === 'movimentação' ? (quantidade === 1 ? '' : 's') : (quantidade === 1 ? '' : 's')}
+    </span>
+  )
+}
+
+export function AgrupamentoPeriodo({
+  data,
+  labelAtual,
+}: {
+  data: string
+  labelAtual?: string
+}) {
+  const hoje = new Date()
+  const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+  const dataValue = new Date(data)
+  const valido = Number.isFinite(dataValue.getTime())
+  if (!valido) return <>{labelAtual ?? 'Outros'}</>
+  if (dataValue >= inicioHoje) return <>Hoje</>
+  const inicioOntem = new Date(inicioHoje)
+  inicioOntem.setDate(inicioHoje.getDate() - 1)
+  if (dataValue >= inicioOntem) return <>Ontem</>
+  const inicioSemana = new Date(inicioHoje)
+  inicioSemana.setDate(inicioHoje.getDate() - 6)
+  if (dataValue >= inicioSemana) return <>Esta semana</>
+  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+  if (dataValue >= inicioMes) return <>Este mês</>
+  return <>{dataValue.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</>
+}
+
 export function FecharModal({ onClick }: { onClick: () => void }) {
   return <button className="add-dialog-close" type="button" aria-label="Fechar modal" onClick={onClick}><Icon name="close" size={18} /></button>
 }

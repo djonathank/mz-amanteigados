@@ -6,7 +6,7 @@ import { gerarCsv, type RelatorioTabela } from '../data/reports'
 import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { capitalizarNome } from '../domain/text'
 import { formatBRDate, localDateAfterIso, localDateStartIso, localDateString } from '../domain/date'
-import { SeletorData } from './ui'
+import { CarregandoLinhas, EstadoVazio, SeletorData } from './ui'
 
 interface ResumoRow {
   vendas: number; total_cents: number; pagas_cents: number; pendentes_cents: number; lucro_cents: number
@@ -234,6 +234,7 @@ export default function Relatorios() {
         <button className="bt" disabled={carregando} onClick={() => void consultar()} data-testid="relatorio.consultar">
           {carregando ? 'Consultando...' : 'Gerar relatório'}
         </button>
+        {carregando && <CarregandoLinhas quantidade={3} />}
         {resumo && <>
           <div className="metric-grid">
             <div className="cd metric"><small>Vendas</small><b>{resumo.vendas}</b><span>no período</span></div>
@@ -248,27 +249,27 @@ export default function Relatorios() {
       </section>
       {resumo && <>
         {!produtos.length && !clientes.length && !custos.length && resumo.vendas === 0 &&
-          <p className="notice report-period-empty" role="status">Não há registros neste período.</p>}
+          <EstadoVazio titulo="Sem registros no período" descricao="Altere as datas ou registre novas vendas." icon="chart" />}
         <section className="cd report-results-section"><h2>Lucro por produto</h2>
           {produtos.map((row) => <div className="r report-row" key={row.nome}>
             <span className="report-row-main" title={row.nome}><span className="report-row-name">{row.nome}</span><small>{row.unidades} unidades · vendas {formatBRL(row.faturamento_cents)}</small></span>
             <b className="report-row-value">{formatBRL(row.lucro_cents)}</b>
           </div>)}
-          {!produtos.length && <p className="notice">Não há vendas neste período.</p>}
+          {!produtos.length && <EstadoVazio titulo="Sem vendas" descricao="Não há produtos vendidos neste período." icon="sell" />}
         </section>
         <section className="cd"><h2>Melhores clientes</h2>
           {clientes.map((row) => <div className="r report-row" key={row.nome}>
             <span className="report-row-main" title={capitalizarNome(row.nome)}><span className="report-row-name">{capitalizarNome(row.nome)}</span><small>{row.vendas} vendas</small></span>
             <b className="report-row-value">{formatBRL(row.faturamento_cents)}</b>
           </div>)}
-          {!clientes.length && <p className="notice">Não há melhores clientes neste período</p>}
+          {!clientes.length && <EstadoVazio titulo="Sem clientes no período" descricao="Não há vendas vinculadas a clientes." icon="users" />}
         </section>
         <section className="cd"><h2>Compras e cadastros de insumos</h2>
           {custos.map((row, index) => <div className="r report-row" key={`${row.insumo}-${row.data}-${index}`}>
             <span className="report-row-main" title={row.insumo}><span className="report-row-name">{row.insumo}</span><small>{row.tipo} · {formatBRDate(row.data)} · {row.quantidade} {row.unidade} · {formatBRLUnitario(row.custo_unit_cents)} por {row.unidade}</small></span>
             <b className="report-row-value">{formatBRL(row.total_cents)}</b>
           </div>)}
-          {!custos.length && <p className="notice">Sem compras ou cadastros de insumos neste período.</p>}
+          {!custos.length && <EstadoVazio titulo="Sem custos no período" descricao="Não há compras ou cadastros de insumos neste intervalo." icon="stock" />}
         </section>
       </>}
     </>
