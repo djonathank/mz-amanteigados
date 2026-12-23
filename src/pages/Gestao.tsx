@@ -521,7 +521,9 @@ export default function Gestao({ tela }: Props) {
               </span>
               <small>{entry.tipo} · {formatBRDate(entry.data)} · {entry.pago ? (entry.tipo === 'receita' ? 'Recebido' : 'Pago') : 'Pendente'}{entry.negocio ? ' · negócio' : ' · pessoal'}</small>
             </span>
-            <b>{formatBRL(entry.valor_cents)}</b>
+            <b className={entry.tipo === 'receita' ? 'signed-positive' : 'signed-negative'}>
+              {entry.tipo === 'receita' ? '+' : '-'}{formatBRL(entry.valor_cents)}
+            </b>
             {!entry.pago && <button className="lk" type="button" onClick={async () => {
               try { await marcarLancamentoPago(db, entry.id); await carregar(); setConfirmacao(entry.tipo === 'receita' ? 'Receita marcada como recebida.' : 'Despesa marcada como paga.') }
               catch (error) { setErro(error instanceof Error ? error.message : String(error)) }

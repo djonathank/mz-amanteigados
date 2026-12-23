@@ -24,6 +24,7 @@ const Receitas = lazy(() => import('./pages/Receitas'))
 const Vender = lazy(() => import('./pages/Vender'))
 const Relatorios = lazy(() => import('./pages/Relatorios'))
 const Gestao = lazy(() => import('./pages/Gestao'))
+const Producao = lazy(() => import('./pages/Producao'))
 
 const tabs = [
   ['/', 'Início', 'home'],
@@ -40,6 +41,7 @@ function destinoCadastro(pathname: string): string {
   if (pathname === '/estoque') return '/estoque#insumo-form'
   if (pathname === '/compra') return '/compra#compra-form'
   if (pathname === '/planejamento') return '/planejamento#compra-form'
+  if (pathname === '/producao') return '/producao'
   if (pathname === '/clientes' || pathname === '/fornecedores') return `${pathname}#${pathname.slice(1)}-form`
   if (pathname === '/encomendas') return '/vender'
   if (pathname === '/financeiro') return '/financeiro#financeiro-form'
@@ -95,6 +97,7 @@ function Navegacao() {
         const utilitario = label === 'Mais' && [
           '/mais', '/menu', '/produtos', '/compra', '/custos', '/precificacao',
           '/planejamento', '/relatorios', '/clientes', '/fornecedores', '/encomendas', '/financeiro', '/categorias',
+          '/producao',
         ].includes(pathname)
         return (
           <NavLink
@@ -226,7 +229,7 @@ function Rotas() {
           <Route path="/precificacao" element={<Precificacao />} />
           <Route path="/receitas" element={<Receitas />} />
           <Route path="/estoque" element={<Insumos />} />
-          <Route path="/producao" element={<Navigate to="/mais" replace />} />
+          <Route path="/producao" element={<Producao />} />
           <Route path="/planejamento" element={<Compra />} />
           <Route path="/relatorios" element={<Relatorios />} />
           <Route path="/clientes" element={<Gestao tela="clientes" />} />

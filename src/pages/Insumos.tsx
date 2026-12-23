@@ -706,7 +706,9 @@ export default function Insumos() {
             {FILTROS_MOVIMENTO.find(([type]) => type === movement.tipo)?.[1] ?? movement.tipo} · {formatBRDateTime(movement.created_at)}
             <br />Saldo anterior: {formatQuantity(movement.saldo_resultante - movement.quantidade)} {movement.unidade} → Saldo atual: {formatQuantity(movement.saldo_resultante)} {movement.unidade}
           </small></span>
-          <b>{movement.quantidade > 0 ? '+' : ''}{formatQuantity(movement.quantidade)} {movement.unidade}</b>
+          <b className={movement.quantidade > 0 ? 'signed-positive' : 'signed-negative'}>
+            {movement.quantidade > 0 ? '+' : ''}{formatQuantity(movement.quantidade)} {movement.unidade}
+          </b>
         </div>)}
         {movimentosTemMais && <button className="bt o" type="button" disabled={carregandoMaisMovimentos}
           onClick={() => void carregarMaisMovimentos()}>

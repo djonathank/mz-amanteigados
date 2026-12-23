@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useDb } from '../data/DbContext'
+import { carregarBase, type Base } from '../data/calculos'
+import { ajustarEstoque, listarMovimentos } from '../data/phase2'
+import { filtrarNumeroSemMascara } from '../domain/inputMask'
+import { formatBRDateTime } from '../domain/date'
+import { AlertaConclusao, FecharModal, Icon, Selecao, useModalAcessivel } from './ui'
+
+type Modo = 'producao' | 'perda'
+
+interface MovimentoProducao {
+  id: string
+  item_nome: string
+  variante_nome: string | null
+  quantidade: number
+  tipo: string
+  data: string
+  motivo: string | null
+}
+
+export default function Producao() {
+  const db = useDb()
+  const [base, setBase] = useState<Base | null>(null)
+  const [varianteId, setVarianteId] = useState('')
+  const [quantidade, setQuantidade] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [modo, setModo] = useState<Modo>('producao')
+  const [historico, setHistorico] = useState<MovimentoProducao[]>([])
+  const [erro, setErro] = useState('')
+  const [confirmacao, setConfirmacao] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [formAberto, setFormAberto] = useState(false)
+
+  const carregar = useCallback(async () => {
+    const [dados, producoes, perdas] = await Promise.all([
+      carregarBase(db),
+      listarMovimentos(db, 'variante', undefined, undefined, undefined, undefined, 'producao'),
+      listarMovimentos(db, 'variante', undefined, undefined, undefined, undefined, 'perda'),
+    ])
+    setBase(dados)
+    setHistorico([
+      ...producoes.items.map((item) => ({ ...item, tipo: 'producao' })),
+      ...perdas.items.map((item) => ({ ...item, tipo: 'perda' })),
+    ].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 20) as MovimentoProducao[])
+  }, [db])
+
+  useEffect(() => {
+    void carregar().catch((error) => setErro(error instanceof Error ? error.message : String(error)))
+  }, [carregar])
+
+  useModalAcessivel(formAberto, () => setFormAberto(false), '#producao-form')
+
+  if (!base) return erro
+    ? <p className="notice error" role="alert">{erro}</p>
+    : <p className="notice" role="status">Carregando produção...</p>
+
+  const variante = base.variantes.find((item) => item.id === varianteId)
+  const quantidadeNumero = Number(quantidade)
+  const quantidadeValida = quantidade.trim() !== ''
+    && Number.isInteger(quantidadeNumero)
+    && quantidadeNumero > 0
+    && quantidadeNumero <= 999999
+  const saldoAtual = Number(variante?.estoque_atual ?? 0)
+  const perdaValida = modo !== 'perda' || quantidadeNumero <= saldoAtual
+  const podeSalvar = Boolean(variante)
+    && quantidadeValida
+    && perdaValida
+    && (modo === 'producao' || Boolean(motivo.trim()))
+    && !salvando
+
+  const registrar = async () => {
+    if (!variante || !podeSalvar) return
+    setSalvando(true)
+    setErro('')
+    try {
+      await ajustarEstoque(db, {
+        tipo: 'variante',
+        id: variante.id,
+        quantidade: modo === 'perda' ? -quantidadeNumero : quantidadeNumero,
+        motivo: modo === 'perda' ? motivo.trim() : 'Produção registrada',
+        operacao: modo,
+      })
+      setConfirmacao(modo === 'perda' ? 'Perda registrada.' : 'Produção registrada.')
+      setQuantidade('')
+      setMotivo('')
+      setFormAberto(false)
+      await carregar()
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const abrir = (tipo: Modo) => {
+    setModo(tipo)
+    setQuantidade('')
+    setMotivo('')
+    setErro('')
+    setFormAberto(true)
+  }
+
+  return (
+    <>
+      <Link className="back-link" to="/mais">‹ Mais</Link>
+      <h1>Produção</h1>
+      <p className="sb">Selecione o produto, informe a quantidade e registre a movimentação</p>
+
+      {erro && <p className="notice error" role="alert">{erro}</p>}
+
+      <section className="production-actions">
+        <button type="button" className="production-action-primary" onClick={() => abrir('producao')}>
+          <span><Icon name="add" /></span>
+          <div><small>Entrada no estoque</small><b>Registrar produção</b></div>
+          <Icon name="arrow" size={18} />
+        </button>
+        <button type="button" className="production-action-loss" onClick={() => abrir('perda')}>
+          <span><Icon name="trash" /></span>
+          <div><small>Saída do estoque</small><b>Registrar perda</b></div>
+          <Icon name="arrow" size={18} />
+        </button>
+      </section>
+
+      <section className="cd production-history">
+        <div className="section-heading"><h2>Movimentações recentes</h2></div>
+        {historico.length === 0
+          ? <p className="notice">Nenhuma produção ou perda registrada.</p>
+          : historico.map((item) => (
+            <div className="production-history-row" key={item.id}>
+              <span className={`production-history-icon ${item.tipo}`}>
+                <Icon name={item.tipo === 'perda' ? 'trash' : 'stock'} size={18} />
+              </span>
+              <div>
+                <b>{item.variante_nome || item.item_nome}</b>
+                <small>{item.motivo || (item.tipo === 'perda' ? 'Perda registrada' : 'Produção registrada')} · {formatBRDateTime(item.data)}</small>
+              </div>
+              <strong className={item.tipo === 'perda' ? 'signed-negative' : 'signed-positive'}>
+                {item.quantidade > 0 ? '+' : ''}{item.quantidade} un
+              </strong>
+            </div>
+          ))}
+      </section>
+
+      {formAberto && (
+        <div className="alert-overlay" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setFormAberto(false)
+        }}>
+          <section id="producao-form" className="alert-dialog stock-modal" role="dialog" aria-modal="true" aria-labelledby="producao-form-title" tabIndex={-1}>
+            <FecharModal onClick={() => setFormAberto(false)} />
+            <span className="alert-icon"><Icon name={modo === 'perda' ? 'trash' : 'stock'} size={26} /></span>
+            <h2 id="producao-form-title">{modo === 'perda' ? 'Registrar perda' : 'Registrar produção'}</h2>
+            <Selecao
+              rotulo="Produto"
+              id="producao.variante"
+              valor={varianteId}
+              onChange={(value) => {
+                setVarianteId(value)
+                setErro('')
+              }}
+              placeholder="Selecione o produto"
+              opcoes={base.variantes.map((item) => [
+                item.id,
+                item.nome,
+              ])}
+              required
+            />
+            {variante && <p><b>{variante.nome}</b><br />Saldo atual: {saldoAtual} un</p>}
+            <label className="stock-modal-field">
+              <span>Quantidade</span>
+              <input
+                autoFocus
+                type="text"
+                inputMode="numeric"
+                value={quantidade}
+                maxLength={6}
+                onChange={(event) => {
+                  setQuantidade(filtrarNumeroSemMascara(event.target.value, false, 6))
+                  setErro('')
+                }}
+              />
+            </label>
+            <label className="stock-modal-field">
+              <span>Motivo {modo === 'perda' ? '(obrigatório)' : '(opcional)'}</span>
+              <input
+                type="text"
+                value={motivo}
+                maxLength={100}
+                onChange={(event) => setMotivo(event.target.value)}
+                placeholder={modo === 'perda' ? 'Ex.: produto vencido' : 'Ex.: produção do dia'}
+              />
+            </label>
+            {variante && (
+              <p id="producao-saldo-previsto" className={`stock-balance-preview${perdaValida ? '' : ' error'}`}>
+                Saldo atual: <b>{saldoAtual}</b>{quantidadeValida ? <>
+                  {' '}{modo === 'perda' ? '-' : '+'}{' '}<b>{quantidadeNumero}</b>{' = '}<b>{modo === 'perda' ? saldoAtual - quantidadeNumero : saldoAtual + quantidadeNumero}</b> un
+                </> : ' un'}
+              </p>
+            )}
+            {variante && saldoAtual < 0 && <p className="notice error" role="alert">O saldo atual deve ser ajustado para zero antes de registrar movimentações.</p>}
+            {modo === 'perda' && quantidadeValida && !perdaValida && (
+              <p className="notice error" role="alert">A perda não pode deixar o saldo menor que zero.</p>
+            )}
+            {erro && <p className="notice error" role="alert">{erro}</p>}
+            <div className="alert-actions">
+              <button className="bt o" type="button" disabled={salvando} onClick={() => setFormAberto(false)}>Cancelar</button>
+              <button className="bt" type="button" disabled={!podeSalvar} onClick={() => void registrar()}>
+                {salvando ? 'Salvando...' : modo === 'perda' ? 'Registrar perda' : 'Registrar produção'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <AlertaConclusao mensagem={confirmacao} onConcluir={() => setConfirmacao('')} />
+    </>
+  )
+}

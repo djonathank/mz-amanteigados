@@ -6,6 +6,7 @@ export const maisOpcoes = [
   { to: '/clientes', icon: 'users', titulo: 'Clientes', descricao: 'Contatos e histórico', teste: 'mais.clientes' },
   { to: '/fornecedores', icon: 'truck', titulo: 'Fornecedores', descricao: 'Contatos e compras', teste: 'mais.fornecedores' },
   { to: '/estoque', icon: 'stock', titulo: 'Estoque', descricao: 'Saldos e movimentações', teste: 'mais.estoque' },
+  { to: '/producao', icon: 'recipe', titulo: 'Produção', descricao: 'Registrar produção e perdas', teste: 'mais.producao' },
   { to: '/receitas', icon: 'recipe', titulo: 'Receitas', descricao: 'Fichas técnicas e custos', teste: 'mais.receitas' },
   { to: '/compra', icon: 'cart', titulo: 'Compras', descricao: 'Necessidades e compras de insumos', teste: 'mais.compra' },
   { to: '/produtos', icon: 'box', titulo: 'Produtos à venda', descricao: 'Embalagens e preços', teste: 'mais.produtos' },
