@@ -2161,6 +2161,26 @@ textarea {
   word-break: normal;
 }
 
+.home-attention { 
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+/* Ajusta somente a parte inferior da tela inicial */
+.mz-page:has(.home-attention) .mz-content {
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.mz-page:has(.home-attention) .home-attention {
+  margin-bottom: 0;
+}
+
+.mz-page:has(.home-attention) .home-attention-card {
+  margin-bottom: 0;
+}
+
+
 .home-attention { margin: 14px 0; }
 .home-attention h2 { margin: 0 0 9px; }
 .home-attention-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -3846,7 +3866,13 @@ a.bt {
 
   .home-attention-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 0;
   }
+
+  .home-attention-card {
+    margin-bottom: 0;
+  }
+
 }
 
 @media print {

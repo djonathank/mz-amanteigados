@@ -33,7 +33,7 @@ export default function Login() {
         <div className="mz-login-avatar-ring">
           <img src="/assets/logoapp.jpeg" alt="MZ Bolachas da Maquiele" />
         </div>
-        <h1>MZ Gestão 2.0</h1>
+        <h1>MZ Gestão</h1>
         <span>MZ Bolachas Amanteigadas da Maquiele</span>
       </header>
 
