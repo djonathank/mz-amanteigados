@@ -25,7 +25,7 @@ describe('Phase 1 data operations', () => {
       itens: [{ insumoId: 'farinha', quantidadeBase: 500 }, { subreceitaId: 'creme', quantidadeBase: 100 }],
     })
     expect(f.transactionCalls).toBe(1)
-    expect(f.calls[0].params[1]).toBe('Massa amanteigada')
+    expect(f.calls[0].params[1]).toBe('Massa Amanteigada')
     expect(f.calls[0].params[5]).toBe(25)
     expect(f.calls[0].params[6]).toBe('Misturar')
     expect(f.calls.filter((call) => call.sql.includes('INSERT INTO receita_item'))).toHaveLength(2)
@@ -40,7 +40,7 @@ describe('Phase 1 data operations', () => {
     })
     expect(f.transactionCalls).toBe(1)
     expect(f.calls.some((call) => call.sql.includes('UPDATE receita SET'))).toBe(true)
-    expect(f.calls.find((call) => call.sql.includes('UPDATE receita SET'))?.params[0]).toBe('Massa atualizada')
+    expect(f.calls.find((call) => call.sql.includes('UPDATE receita SET'))?.params[0]).toBe('Massa Atualizada')
     expect(f.calls.some((call) => call.sql.includes('UPDATE receita_item SET deleted_at='))).toBe(true)
     expect(f.calls.some((call) => call.sql.includes('INSERT INTO receita_item'))).toBe(true)
   })
@@ -130,7 +130,7 @@ describe('Phase 1 data operations', () => {
     const insert = f.calls.find((call) => call.sql.includes('INSERT INTO produto_variante'))
     expect(f.calls.find((call) => call.sql.includes('INSERT INTO produto ('))?.params[1]).toBe('Xarope')
     expect(insert?.sql).toContain('volume_ml')
-    expect(insert?.params[2]).toBe('Pacote 250 ml')
+    expect(insert?.params[2]).toBe('Pacote 250 Ml')
     expect(insert?.params[4]).toBe(250)
   })
 

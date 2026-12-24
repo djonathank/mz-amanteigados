@@ -32,7 +32,7 @@ const tabs = [
   ['/estoque', 'Estoque', 'stock'],
   ['/vender', 'Vendas', 'bag'],
   ['/financeiro', 'Financeiro', 'cost'],
-  ['/mais', 'Mais', 'more'],
+  ['/mais', 'Mais', 'grid-2x2'],
 ] as const
 
 const MAIS_ROUTES = [

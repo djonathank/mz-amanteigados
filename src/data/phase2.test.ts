@@ -155,8 +155,8 @@ describe('Phase 2 inventory', () => {
     const movementQuery = movements.db.query.mock.calls[0]
     expect(movementQuery[0]).toContain('m.item_tipo=?')
     expect(movementQuery[0]).toContain('m.item_id=?')
-    expect(movementQuery[0]).toContain('ORDER BY m.data, m.sequencia')
-    expect(movementQuery[0]).toContain('ORDER BY m.data DESC, m.sequencia DESC')
+    expect(movementQuery[0]).toContain('ORDER BY m.created_at, m.sequencia')
+    expect(movementQuery[0]).toContain('ORDER BY m.created_at DESC, m.sequencia DESC')
     expect(movementQuery[0]).toContain('LIMIT ? OFFSET ?')
     expect(movementQuery[1]).toEqual(['insumo', 'flour', 51, 0])
 
@@ -192,12 +192,12 @@ describe('Phase 2 inventory', () => {
     const firstCall = firstPageDb.db.query.mock.calls[0]
     expect(firstCall[0]).toContain('COALESCE(i.nome, p.nome')
     expect(firstCall[0]).toContain('m.tipo=?')
-    expect(firstCall[1]).toEqual(['%Farinha%', 'compra', 51, 0])
+    expect(firstCall[1]).toEqual(['%Farinha%', '%Farinha%', '%Farinha%', 'compra', 51, 0])
 
     const nextPageDb = fakeDb(() => rows.slice(0, 1))
     const nextPage = await listarMovimentos(nextPageDb.db, undefined, undefined, undefined, undefined, 'Farinha', 'compra', 50)
     expect(nextPage.items).toHaveLength(1)
     expect(nextPage.hasMore).toBe(false)
-    expect(nextPageDb.db.query.mock.calls[0][1]).toEqual(['%Farinha%', 'compra', 51, 50])
+    expect(nextPageDb.db.query.mock.calls[0][1]).toEqual(['%Farinha%', '%Farinha%', '%Farinha%', 'compra', 51, 50])
   })
 })

@@ -676,16 +676,33 @@ export default function Insumos() {
         <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
           opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
       </div>
-      <div className="list-toolbar-summary">
-        {(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome') && (
-          <button type="button" className="lk" onClick={() => {
+
+      <div className="list-toolbar-summary" id="estoque-limpar-filtros">
+        <button
+          id="btn-limpar-filtros-estoque"
+          type="button"
+          className="lk"
+          style={{
+            visibility:
+              filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome'
+                ? 'visible'
+                : 'hidden'
+          }}
+          disabled={
+            !(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome')
+          }
+          onClick={() => {
             setFiltro('')
             setApenasReposicao(false)
             setTipoFiltro('todos')
             setOrdenacao('nome')
-          }}>Limpar filtros</button>
-        )}
+          }}
+        >
+          Limpar filtros
+        </button>
       </div>
+
+
       {itensReposicao.length > 0 && (
         <div className="mz-warning-banner" role="status">
           <div>
@@ -772,14 +789,42 @@ export default function Insumos() {
           }} />
           <SeletorData rotulo="Até" id="estoque.movimentos.data-final" valor={dataFinalMovimento} min={dataInicialMovimento} max={localDateString()} onChange={setDataFinalMovimento} />
         </div>
-        {(filtroMovimento || tipoMovimentoFiltro !== 'todos' || dataInicialMovimento || dataFinalMovimento) && (
-          <button type="button" className="lk list-clear-filters" onClick={() => {
-            setFiltroMovimento('')
-            setTipoMovimentoFiltro('todos')
-            setDataInicialMovimento('')
-            setDataFinalMovimento('')
-          }}>Limpar filtros</button>
-        )}
+        <div className="list-toolbar-summary" id="movimentacoes-limpar-filtros">
+          <button
+            id="btn-limpar-filtros-movimentacoes"
+            type="button"
+            className="lk"
+            style={{
+              visibility:
+                filtroMovimento ||
+                tipoMovimentoFiltro !== 'todos' ||
+                dataInicialMovimento ||
+                dataFinalMovimento
+                  ? 'visible'
+                  : 'hidden'
+            }}
+            disabled={
+              !(
+                filtroMovimento ||
+                tipoMovimentoFiltro !== 'todos' ||
+                dataInicialMovimento ||
+                dataFinalMovimento
+              )
+            }
+            onClick={() => {
+              setFiltroMovimento('')
+              setTipoMovimentoFiltro('todos')
+              setDataInicialMovimento('')
+              setDataFinalMovimento('')
+            }}
+          >
+            Limpar filtros
+          </button>
+        </div>
+
+
+
+
         <p className="helper">Exibindo {movimentosLista.length} {movimentosLista.length === 1 ? 'movimentação' : 'movimentações'}.</p>
         {carregandoMovimentos && <CarregandoLinhas quantidade={4} />}
         {!carregandoMovimentos && !movimentosLista.length && <EstadoVazio titulo="Sem movimentações" descricao="Compras, ajustes e vendas aparecerão aqui." icon="stock" />}

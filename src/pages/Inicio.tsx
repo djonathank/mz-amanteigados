@@ -170,7 +170,7 @@ export default function Inicio() {
     <div className="mz-page">
       <AppBar
         title="MZ Gestão"
-        menuTo="/menu"
+        menuTo="/mais"
         right={(
           <>
             <span
@@ -178,7 +178,7 @@ export default function Inicio() {
               title={google.erro || (google.sincronizadoEm ? `Sincronizado em ${new Date(google.sincronizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'Sincronização Google')}
             >
               <span aria-hidden="true" />
-              {google.sincronizando ? 'Sync' : google.erro ? 'Offline' : 'Online'}
+              {google.sincronizando ? 'Sincronizando' : google.erro ? 'Offline' : 'Online'}
             </span>
             <button
               type="button"
@@ -297,7 +297,7 @@ export default function Inicio() {
                     <span className="mz-kpi-meta neutral">{resumo.receitas} receita(s)</span>
                   </Link>
                   <Link className="mz-kpi-card" to="/encomendas">
-                    <small>Encomendas</small>
+                    <small>Pedidos</small>
                     <b>{resumo.pedidosAbertos}</b>
                     <span className="mz-kpi-meta info">{resumo.pedidosProximos} nos próx. 7d</span>
                   </Link>
@@ -312,7 +312,7 @@ export default function Inicio() {
               </section>
             )}
 
-            <Link className="mz-ia-banner" to="/ia">
+            {/* <Link className="mz-ia-banner" to="/ia">
               <span className="mz-ia-banner-icon" aria-hidden="true">💡</span>
               <div className="mz-ia-banner-copy">
                 <b>Insights da IA ✨</b>
@@ -325,7 +325,7 @@ export default function Inicio() {
                 </p>
                 <span>Ver detalhes →</span>
               </div>
-            </Link>
+            </Link> */}
 
             {blocosVisiveis.alertas && (
               <section className="home-attention" aria-label="Itens que precisam de atenção">

@@ -10,7 +10,7 @@ function fakeDb(taxas: Record<string, string> = {}) {
         const valor = taxas[String(params[0])]
         return valor === undefined ? [] : [{ valor }]
       }
-      if (sql.includes('SELECT estoque_atual FROM produto_variante')) return [{ estoque_atual: 10 }]
+      if (sql.includes('FROM produto_variante')) return [{ estoque_atual: 10, receita_id: 'recipe-1', peso_g: 100, volume_ml: null, unidades_por_pacote: 1 }]
       if (sql.includes('SELECT COALESCE(MAX(sequencia)')) return [{ sequencia: 1 }]
       return []
     }),

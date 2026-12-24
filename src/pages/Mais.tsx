@@ -17,7 +17,7 @@ export const maisOpcoes = [
   { to: '/financeiro', icon: 'calculator', titulo: 'Financeiro', descricao: 'Caixa e contas', teste: 'mais.financeiro' },
   { to: '/categorias', icon: 'tag', titulo: 'Categorias', descricao: 'Cores e grupos', teste: 'mais.categorias' },
   { to: '/relatorios', icon: 'chart', titulo: 'Relatórios', descricao: 'PDF e métricas', teste: 'mais.relatorios' },
-  { to: '/ia', icon: 'bot', titulo: 'MZ IA', descricao: 'Assistente inteligente', teste: 'mais.ia' },
+  // { to: '/ia', icon: 'bot', titulo: 'MZ IA', descricao: 'Assistente inteligente', teste: 'mais.ia' },
 ] as const
 
 export default function Mais() {

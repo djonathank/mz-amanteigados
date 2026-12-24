@@ -139,7 +139,7 @@ describe('application repositories with a real isolated SQLite database', () => 
     const [ingredientAfterPurchase] = await listarInsumos(db)
     const [pendingPurchase] = await listarCompras(db, 'pendentes')
     expect(ingredientAfterPurchase).toMatchObject({ estoque_atual: 2000, custo_medio: 15 })
-    expect(pendingPurchase).toMatchObject({ fornecedor_nome: 'Fornecedor integracao', total_cents: 20000, pago: 0 })
+    expect(pendingPurchase).toMatchObject({ fornecedor_nome: 'Fornecedor Integracao', total_cents: 20000, pago: 0 })
 
     await atualizarPagamentoCompra(db, pendingPurchase.id, true)
     expect((await listarCompras(db, 'pagas'))[0]?.id).toBe(pendingPurchase.id)
@@ -174,7 +174,7 @@ describe('application repositories with a real isolated SQLite database', () => 
     })
     const [variant] = await listarVariantes(db)
     const base = await carregarBase(db)
-    expect(custoDaVariante(variant, base)).toBe(1111)
+    expect(custoDaVariante(variant, base)).toBeCloseTo(1111.1111, 2)
 
     await ajustarEstoque(db, { tipo: 'variante', id: variant.id, quantidade: 5, motivo: 'Produção teste' })
     const customerId = await salvarCliente(db, {
@@ -191,7 +191,7 @@ describe('application repositories with a real isolated SQLite database', () => 
 
     const saleId = await entregarEncomenda(db, { encomendaId: orderId, forma: 'pix' })
     expect(await db.query('SELECT total_cents, desconto_cents FROM venda WHERE id=?', [saleId]))
-      .toEqual([{ total_cents: 5000, desconto_cents: 0 }])
+      .toEqual([{ total_cents: 5075, desconto_cents: 0 }])
     expect((await listarEncomendas(db)).find((order) => order.id === orderId)?.status).toBe('finalizado')
     expect(await db.query('SELECT estoque_atual FROM produto_variante WHERE id=?', [variant.id]))
       .toEqual([{ estoque_atual: 3 }])

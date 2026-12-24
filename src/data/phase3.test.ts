@@ -23,11 +23,11 @@ describe('salvarFornecedor', () => {
 
     expect(calls[0].sql).toContain('(id, nome, contato, endereco, observacoes')
     expect(calls[0].params).toContain(supplier.endereco)
-    expect(calls[0].params[1]).toBe('Ana souza')
+    expect(calls[0].params[1]).toBe('Ana Souza')
     expect(calls[0].params[2]).toBe('(11) 99999-9999')
     expect(calls[1].sql).toContain('contato=?, endereco=?, observacoes=?')
     expect(calls[1].params).toContain(supplier.endereco)
-    expect(calls[1].params[0]).toBe('Ana souza')
+    expect(calls[1].params[0]).toBe('Ana Souza')
   })
 
   it('normalizes the customer name when creating and editing', async () => {
@@ -49,9 +49,9 @@ describe('salvarFornecedor', () => {
     await salvarCliente(db, customer)
     await salvarCliente(db, { ...customer, id: 'customer-1', nome: 'ANA SOUZA' })
 
-    expect(calls[0].params[1]).toBe('Ana souza')
+    expect(calls[0].params[1]).toBe('Ana Souza')
     expect(calls[0].params[2]).toBe('(11) 99999-9999')
-    expect(calls[1].params[0]).toBe('Ana souza')
+    expect(calls[1].params[0]).toBe('Ana Souza')
   })
 
   it('rejects invalid customer phone numbers, special characters, and future birth dates', async () => {
@@ -67,7 +67,7 @@ describe('salvarFornecedor', () => {
       aniversario: '',
       observacoes: '',
     }
-    await expect(salvarCliente(db, customer)).rejects.toThrow(/11 números/)
+    await expect(salvarCliente(db, customer)).rejects.toThrow(/9 dígitos após o DDD/)
     await expect(salvarCliente(db, { ...customer, telefone: '11999999999', nome: 'Ana-Souza' })).rejects.toThrow(/caracteres especiais/)
     await expect(salvarCliente(db, { ...customer, telefone: '11999999999', aniversario: '2099-01-01' })).rejects.toThrow(/anterior a hoje/)
     await expect(salvarCliente(db, { ...customer, telefone: '11999999999', endereco: 'Rua A, 12' })).rejects.toThrow(/caracteres especiais/)

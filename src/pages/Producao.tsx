@@ -256,7 +256,7 @@ export default function Producao() {
             <span className="alert-icon"><Icon name={modo === 'perda' ? 'trash' : 'stock'} size={26} /></span>
             <h2 id="producao-form-title">{modo === 'perda' ? 'Registrar perda' : 'Registrar produção'}</h2>
             <Selecao
-              rotulo="Variante"
+              rotulo="Produto"
               id="producao.variante"
               valor={varianteId}
               onChange={(value) => {

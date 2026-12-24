@@ -2419,6 +2419,55 @@ textarea {
   font-size: 11px;
 }
 
+
+.mz-content > .stock-filters:has(+ #estoque-limpar-filtros) {
+  margin-bottom: 0;
+}
+
+#estoque-limpar-filtros {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: 30px;
+  min-height: 30px;
+  margin: -10px 0 0;
+  padding: 0;
+}
+
+#btn-limpar-filtros-estoque {
+  height: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+
+/* Remove o espaço abaixo dos filtros de movimentações */
+.stock-movements > .stock-filters {
+  margin-bottom: 0;
+}
+
+/* Reserva espaço fixo para o botão */
+#movimentacoes-limpar-filtros {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+
+  height: 30px;
+  min-height: 30px;
+
+  margin: -5px 0 10px;
+  padding: 0;
+}
+
+/* Estilo do botão */
+#btn-limpar-filtros-movimentacoes {
+  height: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 8px;
+}
+
 .receipt-note {
   margin: 14px 4px;
   color: var(--mu);
@@ -2801,6 +2850,11 @@ h3,
   transform: translateY(-12px);
 }
 
+.ingredient-controls .add-line:not(:disabled):hover,
+.ingredient-controls .add-line:not(:disabled):active {
+  transform: translateY(-12px);
+}
+
 .ingredient-controls .add-line .i { flex: 0 0 auto; }
 
 .more-page .g {
@@ -3070,10 +3124,6 @@ a.bt {
   .more-page .g,
   .menu-user-page .g {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ingredient-controls .add-line {
-    margin-bottom: 0;
   }
 
   .more-page .menu-grid,

@@ -15,6 +15,7 @@ const ICONOS = {
   stock: <><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5M12 8v5" /></>,
   more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
   box: <><path d="m3 7 9-4 9 4-9 5zM3 7v10l9 4 9-4V7M12 12v9" /></>,
+  'grid-2x2': <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   cost: <><circle cx="12" cy="12" r="9" /><path d="M16 8.5c-.7-.8-1.8-1.2-3.2-1.2-1.7 0-2.8.8-2.8 2 0 3.3 6 1.3 6 4.5 0 1.3-1.2 2.2-3.2 2.2-1.5 0-2.8-.5-3.7-1.5M12 5.5v13" /></>,
   settings: <><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" /><path d="m19.4 15 .1.1-1.4 2.4-.2-.1a2 2 0 0 0-2 .7l-.1.2h-2.8v-.2a2 2 0 0 0-1.4-1.4h-.2v-2.8l.2-.1a2 2 0 0 0 .7-2l-.1-.2 1.4-2.4.2.1a2 2 0 0 0 2-.7l.1-.2h2.8v.2a2 2 0 0 0 1.4 1.4h.2v2.8l-.2.1a2 2 0 0 0-.7 2z" transform="translate(-2 -2) scale(1.16)" /></>,
   calculator: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8v3H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" /></>,
@@ -121,8 +122,8 @@ export function BarraBusca({
 }
 
 function pluralizarEntidade(entidade: string, quantidade: number): string {
-  if (quantidade === 1) return entidade
-  if (entidade === 'movimentação' || entidade === 'movimentaçõe') return 'movimentações'
+  if (quantidade <= 1) return entidade
+  if (entidade === 'movimentação') return 'movimentações'
   if (entidade === 'fornecedor') return 'fornecedores'
   if (entidade.endsWith('ão')) return `${entidade.slice(0, -2)}ões`
   if (entidade.endsWith('r') || entidade.endsWith('z')) return `${entidade}es`
@@ -131,10 +132,9 @@ function pluralizarEntidade(entidade: string, quantidade: number): string {
 }
 
 export function ContadorResultados({ quantidade, entidade = 'resultado' }: { quantidade: number; entidade?: string }) {
-  const label = entidade === 'movimentaçõe' ? 'movimentação' : entidade
   return (
     <span className="list-result-count" role="status">
-      {quantidade} {pluralizarEntidade(label, quantidade)}
+      {quantidade} {pluralizarEntidade(entidade, quantidade)}
     </span>
   )
 }

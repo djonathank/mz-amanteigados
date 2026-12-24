@@ -7,9 +7,9 @@ import { costPerBase, formatQuantity, toBase } from './units'
 import type { Receita } from './types'
 
 describe('unidades', () => {
-  it('mantém kg como unidade base cadastrada', () => {
-    expect(toBase(2, 'kg')).toBe(2)
-    expect(costPerBase(3800, 1, 'kg')).toBe(3800)
+  it('converte kg para gramas como unidade base', () => {
+    expect(toBase(2, 'kg')).toBe(2000)
+    expect(costPerBase(3800, 1, 'kg')).toBeCloseTo(3.8, 6)
   })
 
   it('formats stock quantities consistently for Brazilian Portuguese', () => {

@@ -306,21 +306,21 @@ export default function MenuUsuario() {
             </button>
           ) : (
             <>
-              <div className="mz-settings-row-grid">
-                <button className="bt mz-btn-dark" disabled={google.sincronizando} data-testid="google.sincronizar" onClick={() => void google.sincronizarAgora().catch(() => undefined)}>
-                  {google.sincronizando ? 'Sincronizando...' : 'Sincronizar agora'}
+              {/* <div className="mz-settings-row-grid"> */}
+                <button className="bt o" disabled={google.sincronizando} data-testid="google.sincronizar" onClick={() => void google.sincronizarAgora().catch(() => undefined)}>
+                  {google.sincronizando ? 'Sincronizando...' : 'Sincronizar'}
                 </button>
                 <button className="bt o" disabled={google.sincronizando} data-testid="google.reconectar" onClick={() => setConfirmarReconexao(true)}>
                   Reconectar
                 </button>
-              </div>
+              {/* </div> */}
               <button className="bt o" data-testid="google.abrir-planilha" disabled={!google.planilhaUrl}
                 onClick={() => window.open(google.planilhaUrl, '_blank', 'noopener,noreferrer')}>
-                Abrir planilha no Google Sheets
+                Abrir planilha
               </button>
               <button className="bt mz-btn-danger-soft" data-testid="google.desconectar" disabled={google.sincronizando}
                 onClick={() => void desconectar()}>
-                Sair da conta Google
+                Sair da conta
               </button>
             </>
           )}

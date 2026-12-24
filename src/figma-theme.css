@@ -1212,7 +1212,7 @@ body {
   color: var(--mu);
 }
 
-.mz-initials-avatar {
+/* .mz-initials-avatar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -1221,6 +1221,21 @@ body {
   font-size: 12px;
   font-weight: 800;
   flex-shrink: 0;
+} */
+
+.mz-initials-avatar {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 44px;
+  max-height: 44px;
+  flex: 0 0 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
 }
 
 .mz-initials-avatar.light {
