@@ -5,6 +5,7 @@ import { carregarBase, custoDaVariante, custoTotalPorUnidade, type Base } from '
 import { atualizarPrecoVariante } from '../data/repos'
 import { formatBRL } from '../domain/money'
 import { profit, unitCost } from '../domain/pricing'
+import { AppBar } from './BrandArt'
 import { AlertaConclusao, Campo, MensagemModal, Selecao } from './ui'
 
 const resumirNomeProduto = (nome: string, limite = 40) => {
@@ -163,35 +164,61 @@ export default function Precificacao() {
     }
   }
 
-  if (!base && !erro) return <p className="notice" role="status">Carregando dados para precificar...</p>
+  if (!base && !erro) {
+    return (
+      <div className="mz-page">
+        <AppBar title="Precificação" backTo="/mais" />
+        <div className="mz-content">
+          <p className="notice" role="status">Carregando dados para precificar...</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <>
-      <h1>Precificação</h1>
+    <div className="mz-page">
+      <AppBar title="Precificação" backTo="/mais" />
+      <div className="mz-content">
       <p className="sb">Calcule preço, lucro e margem de cada produto</p>
       <AlertaConclusao mensagem={aviso} onConcluir={() => setAviso('')} />
       <MensagemModal tipo="erro" mensagem={erroVisivel}
         onFechar={() => { setErro(''); setErroCalculadoFechado(erroCalculado) }} />
       {base && base.variantes.length > 0 && (
+        <div className="sg" role="group" aria-label="Modo de precificação">
+          <button
+            type="button"
+            className={variante ? 'a' : ''}
+            onClick={() => { if (base.variantes[0]) setVarianteId(base.variantes[0].id); setAviso('') }}
+          >
+            Por Produto
+          </button>
+          <button
+            type="button"
+            className={!variante ? 'a' : ''}
+            onClick={() => { setVarianteId('manual'); setAviso('') }}
+          >
+            Informar Custo
+          </button>
+        </div>
+      )}
+      {base && base.variantes.length > 0 && variante && (
         <div className="cd">
-          <h2>Produto para precificar</h2>
           <Selecao
-            rotulo="Produto"
+            rotulo="Produto para precificar"
             id="preco.variante"
             valor={varianteId}
             onChange={(id) => { setVarianteId(id); setAviso('') }}
             opcoes={[['manual', 'Informar custo da receita'], ...base.variantes.map((item) => [item.id, resumirNomeProduto(`${item.nome}`)])] as [string, string][]}
           />
-          {variante && <p className="helper">Produto: {variante.nome} · custo calculado com base na receita e nos custos vinculados ao produto.</p>}
+          <p className="helper">Custo calculado com base na receita e nos custos vinculados ao produto.</p>
         </div>
       )}
       <div className="hero">
-        <small>Preço sugerido {variante ? 'por produto' : 'por produto'}</small>
+        <small>{variante ? `${variante.nome} · Preço sugerido` : 'Custo Manual · Preço sugerido'}</small>
         <b data-testid="preco.resultado">{valido && !calculoErro ? formatBRL(variante ? precoSimuladoProduto : preco) : '--'}</b>
         {valido && !calculoErro && (
-          <small>
-            custo {formatBRL(variante ? custoSimuladoProduto : custoPacote)} · lucro {formatBRL(profit(variante ? precoSimuladoProduto : preco, Math.round(variante ? custoSimuladoProduto : custoPacote)))} ·
-            margem padrão {margemNumero.toFixed(1).replace('.', ',')}%
+          <small style={{ color: '#bfe2ad' }}>
+            Custo {formatBRL(variante ? custoSimuladoProduto : custoPacote)} · Lucro {formatBRL(profit(variante ? precoSimuladoProduto : preco, Math.round(variante ? custoSimuladoProduto : custoPacote)))} · Margem {margemNumero.toFixed(1).replace('.', ',')}%
           </small>
         )}
         {!valido && !erro && <small>Confira o custo, o rendimento e o acréscimo sobre o custo.</small>}
@@ -213,14 +240,15 @@ export default function Precificacao() {
           <p className="helper">Veja como o custo e o preço sugerido mudariam se cada insumo usado nesta receita subir esse percentual.</p>
           {simulacao.erro && <p className="notice error" role="alert">{simulacao.erro}</p>}
           {simulacoes.map(({ insumo, custoNovo, precoNovo, delta }) => <div className="r" key={insumo.id}>
-            <span>{insumo.nome}<small>Impacto no produto: custo {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
+            <span>{insumo.nome}<small>Custo {formatBRL(custoPacote)} → {formatBRL(custoNovo)} ({delta >= 0 ? '+' : ''}{formatBRL(delta)})</small></span>
             <b>{formatBRL(precoNovo)}</b>
           </div>)}
         </>}
-        {variante && valido && <button className="bt" data-testid="preco.salvar" onClick={salvarPreco}>Salvar preço no produto</button>}
+        {variante && valido && <button className="bt mz-btn-dark" data-testid="preco.salvar" onClick={salvarPreco}>Salvar preço no produto</button>}
         {base?.variantes.length === 0 && <p className="notice">Cadastre uma receita e um produto para calcular o custo automaticamente. Enquanto isso, informe o custo total da receita acima.</p>}
       </div>
-    </>
+      </div>
+    </div>
   )
 }
 

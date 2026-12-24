@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { criarPdf } from '../data/pdf'
 import { gerarCsv, type RelatorioTabela } from '../data/reports'
 import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { capitalizarNome } from '../domain/text'
 import { formatBRDate, localDateAfterIso, localDateStartIso, localDateString } from '../domain/date'
-import { CarregandoLinhas, EstadoVazio, SeletorData } from './ui'
+import { AppBar } from './BrandArt'
+import { CarregandoLinhas, EstadoVazio, ModalOpcoes, SeletorData } from './ui'
 
 interface ResumoRow {
   vendas: number; total_cents: number; pagas_cents: number; pendentes_cents: number; lucro_cents: number
@@ -14,6 +14,7 @@ interface ResumoRow {
 interface ProdutoRow { nome: string; unidades: number; faturamento_cents: number; lucro_cents: number }
 interface ClienteRow { nome: string; vendas: number; faturamento_cents: number }
 interface CustoRow { tipo: string; insumo: string; data: string; quantidade: number; custo_unit_cents: number; total_cents: number; unidade: string }
+interface MesRow { mes: string; total_cents: number }
 
 const primeiroDiaDoMes = () => {
   const today = new Date()
@@ -63,6 +64,9 @@ export default function Relatorios() {
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
   const [exportando, setExportando] = useState('')
+  const [aba, setAba] = useState<'geral' | 'vendas' | 'producao'>('geral')
+  const [opcoesExport, setOpcoesExport] = useState(false)
+  const [meses, setMeses] = useState<MesRow[]>([])
 
   const consultar = async () => {
     if (!inicio || !fim || inicio > fim) {
@@ -74,7 +78,7 @@ export default function Relatorios() {
     try {
       const from = localDateStartIso(inicio)
       const to = localDateAfterIso(fim)
-      const [summaryRows, productRows, customerRows, costRows] = await Promise.all([
+      const [summaryRows, productRows, customerRows, costRows, monthRows] = await Promise.all([
         db.query<ResumoRow>(
           `SELECT COUNT(*) AS vendas,
                   COALESCE(SUM(v.total_cents - COALESCE((SELECT SUM(tx.valor_cents) FROM lancamento tx
@@ -132,11 +136,17 @@ export default function Relatorios() {
            ORDER BY data DESC, insumo`,
           [from, to, from, to],
         ),
+        db.query<MesRow>(
+          `SELECT strftime('%Y-%m', data) AS mes, COALESCE(SUM(total_cents), 0) AS total_cents
+           FROM venda WHERE deleted_at IS NULL
+           GROUP BY mes ORDER BY mes DESC LIMIT 5`,
+        ),
       ])
       setResumo(summaryRows[0] ?? { vendas: 0, total_cents: 0, pagas_cents: 0, pendentes_cents: 0, lucro_cents: 0 })
       setProdutos(productRows)
       setClientes(customerRows)
       setCustos(costRows)
+      setMeses(monthRows.reverse())
     } catch (error) {
       setErro(error instanceof Error ? error.message : String(error))
     } finally {
@@ -217,12 +227,28 @@ export default function Relatorios() {
     }
   }
 
+  const maxMes = Math.max(1, ...meses.map((m) => m.total_cents))
+  const labelMes = (ym: string) => {
+    const [, m] = ym.split('-')
+    const nomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    return nomes[Math.max(0, Math.min(11, Number(m) - 1))] ?? ym
+  }
+
   return (
-    <>
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Relatórios</h1>
+    <div className="mz-page">
+      <AppBar title="Relatórios" backTo="/mais" />
+      <div className="mz-content">
       <p className="sb">Vendas, lucro estimado, clientes e evolução dos custos.</p>
       {erro && <p className="notice error" role="alert">{erro}</p>}
+
+      <div className="sg" role="tablist" aria-label="Categoria de relatório">
+        {([['geral', 'Geral'], ['vendas', 'Vendas'], ['producao', 'Produção']] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={aba === key} className={aba === key ? 'a' : ''} onClick={() => setAba(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <section className="cd">
         <div className="g">
           <SeletorData rotulo="De" id="relatorio.inicio" valor={inicio} max={hoje()} onChange={(valor) => {
@@ -231,47 +257,87 @@ export default function Relatorios() {
           }} />
           <SeletorData rotulo="Até" id="relatorio.fim" valor={fim} min={inicio} max={hoje()} onChange={setFim} />
         </div>
-        <button className="bt" disabled={carregando} onClick={() => void consultar()} data-testid="relatorio.consultar">
+        <button className="bt mz-btn-dark" disabled={carregando} onClick={() => void consultar()} data-testid="relatorio.consultar">
           {carregando ? 'Consultando...' : 'Gerar relatório'}
         </button>
         {carregando && <CarregandoLinhas quantidade={3} />}
-        {resumo && <>
-          <div className="metric-grid">
-            <div className="cd metric"><small>Vendas</small><b>{resumo.vendas}</b><span>no período</span></div>
-            <div className="cd metric"><small>Faturamento</small><b>{formatBRL(resumo.total_cents)}</b><span>total</span></div>
-            <div className="cd metric"><small>Lucro estimado</small><b>{formatBRL(resumo.lucro_cents)}</b><span>nas vendas</span></div>
-            <div className="cd metric"><small>A receber</small><b>{formatBRL(resumo.pendentes_cents)}</b><span>pendente</span></div>
-          </div>
-          <div className="r report-export-actions">
-            <button className="bt o" disabled={Boolean(exportando)} onClick={exportarPdf}>Exportar PDF</button>
-          </div>
-        </>}
+        {resumo && aba === 'geral' && (
+          <>
+            <div className="metric-grid" style={{ marginTop: 12 }}>
+              <div className="cd metric"><small>Vendas</small><b>{resumo.vendas}</b><span>no período</span></div>
+              <div className="cd metric"><small>Faturamento</small><b>{formatBRL(resumo.total_cents)}</b><span>total</span></div>
+              <div className="cd metric"><small>Lucro estimado</small><b>{formatBRL(resumo.lucro_cents)}</b><span>nas vendas</span></div>
+              <div className="cd metric"><small>A receber</small><b>{formatBRL(resumo.pendentes_cents)}</b><span>pendente</span></div>
+            </div>
+            {meses.length > 0 && (
+              <div className="mz-bar-chart" aria-label="Faturamento por mês">
+                <div className="mz-bar-chart-head">
+                  <b>Faturamento por Mês</b>
+                  <span className="mz-chip dark">{formatBRL(resumo.total_cents)}</span>
+                </div>
+                <div className="mz-bar-chart-cols">
+                  {meses.map((m, idx) => {
+                    const pct = Math.max(12, Math.round((m.total_cents / maxMes) * 100))
+                    const tone = idx === meses.length - 1 ? 'var(--br)' : idx >= meses.length - 2 ? 'var(--mz-caramel)' : 'var(--go)'
+                    return (
+                      <div className="mz-bar-col" key={m.mes} title={`${labelMes(m.mes)}: ${formatBRL(m.total_cents)}`}>
+                        <div className="mz-bar-fill" style={{ height: `${pct}%`, background: tone }} />
+                        <small>{labelMes(m.mes)}</small>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <button className="bt mz-btn-dark" disabled={Boolean(exportando)} onClick={() => setOpcoesExport(true)}>
+              {exportando ? 'Exportando...' : 'Exportar Relatório'}
+            </button>
+          </>
+        )}
       </section>
-      {resumo && <>
-        {!produtos.length && !clientes.length && !custos.length && resumo.vendas === 0 &&
-          <EstadoVazio titulo="Sem registros no período" descricao="Altere as datas ou registre novas vendas." icon="chart" />}
-        <section className="cd report-results-section"><h2>Lucro por produto</h2>
-          {produtos.map((row) => <div className="r report-row" key={row.nome}>
-            <span className="report-row-main" title={row.nome}><span className="report-row-name">{row.nome}</span><small>{row.unidades} unidades · vendas {formatBRL(row.faturamento_cents)}</small></span>
-            <b className="report-row-value">{formatBRL(row.lucro_cents)}</b>
-          </div>)}
-          {!produtos.length && <EstadoVazio titulo="Sem vendas" descricao="Não há produtos vendidos neste período." icon="sell" />}
-        </section>
-        <section className="cd"><h2>Melhores clientes</h2>
-          {clientes.map((row) => <div className="r report-row" key={row.nome}>
-            <span className="report-row-main" title={capitalizarNome(row.nome)}><span className="report-row-name">{capitalizarNome(row.nome)}</span><small>{row.vendas} vendas</small></span>
-            <b className="report-row-value">{formatBRL(row.faturamento_cents)}</b>
-          </div>)}
-          {!clientes.length && <EstadoVazio titulo="Sem clientes no período" descricao="Não há vendas vinculadas a clientes." icon="users" />}
-        </section>
-        <section className="cd"><h2>Compras e cadastros de insumos</h2>
-          {custos.map((row, index) => <div className="r report-row" key={`${row.insumo}-${row.data}-${index}`}>
-            <span className="report-row-main" title={row.insumo}><span className="report-row-name">{row.insumo}</span><small>{row.tipo} · {formatBRDate(row.data)} · {row.quantidade} {row.unidade} · {formatBRLUnitario(row.custo_unit_cents)} por {row.unidade}</small></span>
-            <b className="report-row-value">{formatBRL(row.total_cents)}</b>
-          </div>)}
-          {!custos.length && <EstadoVazio titulo="Sem custos no período" descricao="Não há compras ou cadastros de insumos neste intervalo." icon="stock" />}
-        </section>
-      </>}
-    </>
+      {resumo && (
+        <>
+          {aba === 'geral' && !produtos.length && !clientes.length && !custos.length && resumo.vendas === 0 &&
+            <EstadoVazio titulo="Sem registros no período" descricao="Altere as datas ou registre novas vendas." icon="chart" />}
+          {(aba === 'geral' || aba === 'vendas') && (
+            <>
+              <section className="cd report-results-section"><h2>Lucro por produto</h2>
+                {produtos.map((row) => <div className="r report-row" key={row.nome}>
+                  <span className="report-row-main" title={row.nome}><span className="report-row-name">{row.nome}</span><small>{row.unidades} unidades · vendas {formatBRL(row.faturamento_cents)}</small></span>
+                  <b className="report-row-value">{formatBRL(row.lucro_cents)}</b>
+                </div>)}
+                {!produtos.length && <EstadoVazio titulo="Sem vendas" descricao="Não há produtos vendidos neste período." icon="sell" />}
+              </section>
+              <section className="cd"><h2>Melhores clientes</h2>
+                {clientes.map((row) => <div className="r report-row" key={row.nome}>
+                  <span className="report-row-main" title={capitalizarNome(row.nome)}><span className="report-row-name">{capitalizarNome(row.nome)}</span><small>{row.vendas} vendas</small></span>
+                  <b className="report-row-value">{formatBRL(row.faturamento_cents)}</b>
+                </div>)}
+                {!clientes.length && <EstadoVazio titulo="Sem clientes no período" descricao="Não há vendas vinculadas a clientes." icon="users" />}
+              </section>
+            </>
+          )}
+          {(aba === 'geral' || aba === 'producao') && (
+            <section className="cd"><h2>Compras e cadastros de insumos</h2>
+              {custos.map((row, index) => <div className="r report-row" key={`${row.insumo}-${row.data}-${index}`}>
+                <span className="report-row-main" title={row.insumo}><span className="report-row-name">{row.insumo}</span><small>{row.tipo} · {formatBRDate(row.data)} · {row.quantidade} {row.unidade} · {formatBRLUnitario(row.custo_unit_cents)} por {row.unidade}</small></span>
+                <b className="report-row-value">{formatBRL(row.total_cents)}</b>
+              </div>)}
+              {!custos.length && <EstadoVazio titulo="Sem custos no período" descricao="Não há compras ou cadastros de insumos neste intervalo." icon="stock" />}
+            </section>
+          )}
+        </>
+      )}
+      </div>
+      <ModalOpcoes
+        aberto={opcoesExport}
+        titulo="Exportar Relatório"
+        onFechar={() => setOpcoesExport(false)}
+        opcoes={[
+          { label: 'Exportar para PDF', icon: 'download', onClick: () => { void exportarPdf() } },
+          { label: 'Exportar para CSV', icon: 'share', onClick: exportarCsv },
+        ]}
+      />
+    </div>
   )
 }

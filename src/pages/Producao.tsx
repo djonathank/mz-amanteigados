@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { carregarBase, type Base } from '../data/calculos'
 import { ajustarEstoque, listarMovimentos } from '../data/phase2'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDateTime } from '../domain/date'
+import { AppBar } from './BrandArt'
 import { AlertaConclusao, BarraBusca, ContadorResultados, EstadoVazio, FecharModal, Icon, Selecao, useModalAcessivel } from './ui'
 
 type Modo = 'producao' | 'perda'
@@ -48,6 +48,7 @@ export default function Producao() {
   const [salvando, setSalvando] = useState(false)
   const [formAberto, setFormAberto] = useState(false)
   const [busca, setBusca] = useState('')
+  const [periodo, setPeriodo] = useState<'hoje' | 'semana' | 'mes'>('hoje')
 
   const carregar = useCallback(async () => {
     const [dados, producoes, perdas] = await Promise.all([
@@ -127,13 +128,61 @@ export default function Producao() {
     )
     : historico
 
+  const agora = new Date()
+  const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())
+  const inicioSemana = new Date(inicioHoje)
+  inicioSemana.setDate(inicioSemana.getDate() - 6)
+  const inicioMes = new Date(agora.getFullYear(), agora.getMonth(), 1)
+  const inicioPeriodo = periodo === 'hoje' ? inicioHoje : periodo === 'semana' ? inicioSemana : inicioMes
+  const movPeriodo = historico.filter((item) => new Date(item.data) >= inicioPeriodo)
+  const totalProduzido = movPeriodo.filter((i) => i.tipo === 'producao').reduce((s, i) => s + Math.abs(i.quantidade), 0)
+  const totalPerdas = movPeriodo.filter((i) => i.tipo === 'perda').reduce((s, i) => s + Math.abs(i.quantidade), 0)
+  const totalMov = totalProduzido + totalPerdas
+  const taxaRendimento = totalMov > 0 ? Math.round((totalProduzido / totalMov) * 100) : 100
+  const labelPeriodo = periodo === 'hoje' ? 'de Hoje' : periodo === 'semana' ? 'da Semana' : 'do Mês'
+  const percentualPerda = totalMov > 0 ? Math.round((totalPerdas / totalMov) * 100) : 0
+
   return (
-    <>
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Produção</h1>
-      <p className="sb">Selecione o produto, informe a quantidade e registre a movimentação</p>
+    <div className="mz-page">
+      <AppBar title="Produção" backTo="/mais" />
+      <div className="mz-content">
+      <p className="sb">Selecione o produto, informe a quantidade e registre a movimentação.</p>
 
       {erro && <p className="notice error" role="alert">{erro}</p>}
+
+      <div className="sg" role="tablist" aria-label="Período da produção">
+        {([['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês']] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={periodo === key} className={periodo === key ? 'a' : ''} onClick={() => setPeriodo(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <section className="cd mz-production-ring-card" aria-label="Resumo de rendimento">
+        <div
+          className="mz-ring"
+          style={{ background: `conic-gradient(var(--mz-success) ${taxaRendimento * 3.6}deg, var(--ln) 0deg)` }}
+          aria-label={`Rendimento de ${taxaRendimento}%`}
+        >
+          <span>{taxaRendimento}%</span>
+        </div>
+        <div>
+          <small>Produção {labelPeriodo}</small>
+          <b>{totalMov} unidade(s)</b>
+          <span className="mz-kpi-meta positive">{totalProduzido} produzida(s)</span>
+        </div>
+      </section>
+
+      <div className="g mz-production-stats">
+        <div className="cd mz-stat-box">
+          <small>Rendimento</small>
+          <b className="signed-positive">{totalProduzido} un</b>
+        </div>
+        <div className="cd mz-stat-box">
+          <small>Perdas</small>
+          <b className="signed-negative">{totalPerdas} un ({percentualPerda}%)</b>
+        </div>
+      </div>
 
       <section className="production-actions">
         <button type="button" className="production-action-primary" onClick={() => abrir('producao')}>
@@ -151,7 +200,7 @@ export default function Producao() {
       <section className="cd production-history">
         <div className="section-heading">
           <h2>Movimentações recentes</h2>
-          <ContadorResultados quantidade={historicoFiltrado.length} entidade="movimentaçõe" />
+          <ContadorResultados quantidade={historicoFiltrado.length} entidade="movimentação" />
         </div>
         <BarraBusca value={busca} onChange={setBusca} placeholder="Buscar movimentação..." label="Buscar movimentação" />
         {historicoFiltrado.length === 0
@@ -252,6 +301,7 @@ export default function Producao() {
       )}
 
       <AlertaConclusao mensagem={confirmacao} onConcluir={() => setConfirmacao('')} />
-    </>
+      </div>
+    </div>
   )
 }

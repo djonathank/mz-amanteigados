@@ -10,6 +10,7 @@ import {
 import { formatBRL } from '../domain/money'
 import { formatBRDate, localDateString } from '../domain/date'
 import { capitalizarNome, formatarTelefone } from '../domain/text'
+import { AppBar } from './BrandArt'
 import { AlertaConclusao, BarraBusca, Campo, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, MensagemModal, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { listarCategoriasFinanceiras, type CategoriaFinanceira } from '../data/categorias'
 
@@ -95,6 +96,8 @@ export default function Gestao({ tela }: Props) {
   const [pedidoDestacado, setPedidoDestacado] = useState('')
   const [busca, setBusca] = useState('')
   const [limiteLista, setLimiteLista] = useState(20)
+  const [abaFinanceiro, setAbaFinanceiro] = useState<'resumo' | 'contas' | 'fluxo'>('resumo')
+  const [topProdutos, setTopProdutos] = useState<{ nome: string; unidades: number; faturamento: number }[]>([])
 
   useEffect(() => {
     const state = location.state as { pedidoAgendado?: boolean; encomendaId?: string } | null
@@ -116,15 +119,26 @@ export default function Gestao({ tela }: Props) {
   }, [pedidoDestacado, encomendas])
 
   const carregar = useCallback(async () => {
-    const [customerRows, supplierRows, orderRows, ledgerRows, categoryRows] = await Promise.all([
+    const [customerRows, supplierRows, orderRows, ledgerRows, categoryRows, topRows] = await Promise.all([
       listarClientes(db), listarFornecedores(db), listarEncomendas(db), listarLancamentos(db),
       tela === 'financeiro' ? listarCategoriasFinanceiras(db) : Promise.resolve([]),
+      tela === 'financeiro'
+        ? db.query<{ nome: string; unidades: number; faturamento: number }>(
+          `SELECT pv.nome AS nome, SUM(vi.quantidade) AS unidades, SUM(vi.quantidade * vi.preco_unit_cents) AS faturamento
+           FROM venda_item vi
+           JOIN venda v ON v.id = vi.venda_id
+           JOIN produto_variante pv ON pv.id = vi.variante_id
+           WHERE v.deleted_at IS NULL AND vi.deleted_at IS NULL
+           GROUP BY pv.id ORDER BY faturamento DESC LIMIT 4`,
+        ).catch(() => [])
+        : Promise.resolve([]),
     ])
     setClientes(customerRows)
     setFornecedores(supplierRows)
     setEncomendas(orderRows)
     setLancamentos(ledgerRows)
     setCategorias(categoryRows)
+    setTopProdutos(topRows)
   }, [db, tela])
 
   useEffect(() => {
@@ -316,8 +330,34 @@ export default function Gestao({ tela }: Props) {
   }
 
   const titulos: Record<Tela, string> = {
-    clientes: 'Clientes', fornecedores: 'Fornecedores', encomendas: 'Gestão de pedidos', financeiro: 'Financeiro',
+    clientes: 'Clientes', fornecedores: 'Fornecedores', encomendas: 'Pedidos', financeiro: 'Financeiro',
   }
+  const iniciais = (texto: string) => texto.trim().split(/\s+/).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase() || '?'
+  const saldoPeriodo = lancamentos.reduce((s, e) => s + (e.tipo === 'receita' ? e.valor_cents : -e.valor_cents), 0)
+  const contasPendentes = lancamentos.filter((e) => !e.pago)
+  const maxTopFat = Math.max(1, ...topProdutos.map((p) => p.faturamento))
+  const totalTopFat = Math.max(1, topProdutos.reduce((s, p) => s + p.faturamento, 0))
+  const pontosGrafico = (() => {
+    const ultimos = [...lancamentos].slice(0, 8).reverse()
+    if (!ultimos.length) return '4,40 216,40'
+    let acum = 0
+    const vals = ultimos.map((e) => { acum += e.tipo === 'receita' ? e.valor_cents : -e.valor_cents; return acum })
+    const min = Math.min(...vals, 0)
+    const max = Math.max(...vals, 1)
+    const span = Math.max(1, max - min)
+    return vals.map((v, i) => {
+      const x = vals.length === 1 ? 110 : 8 + (i / (vals.length - 1)) * 204
+      const y = 44 - ((v - min) / span) * 36
+      return `${x.toFixed(1)},${y.toFixed(1)}`
+    }).join(' ')
+  })()
+  const acaoHeader = tela === 'clientes'
+    ? () => navigate('#clientes-form')
+    : tela === 'fornecedores'
+      ? () => navigate('#fornecedores-form')
+      : tela === 'financeiro'
+        ? () => navigate('#financeiro-form')
+        : () => navigate('/vender')
 
   useModalAcessivel(Boolean(exclusaoPendente || motivoCancelamentoPendente || cancelamentoPendente || estoquePendente), () => {
     setExclusaoPendente(null)
@@ -333,10 +373,23 @@ export default function Gestao({ tela }: Props) {
   useModalAcessivel(formAberto && tela === 'financeiro', reset, '#financeiro-form')
 
   return (
-    <>
+    <div className="mz-page">
       <AlertaConclusao mensagem={confirmacao} onConcluir={() => setConfirmacao('')} />
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>{titulos[tela]}</h1>
+      <AppBar
+        title={titulos[tela]}
+        backTo={tela === 'financeiro' ? '/' : '/mais'}
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label={tela === 'encomendas' ? 'Novo pedido' : `Novo em ${titulos[tela]}`}
+            onClick={acaoHeader}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
       {erro && tela !== 'financeiro' && <p className="notice error" role="alert">{erro}</p>}
       {tela === 'financeiro' && <MensagemModal tipo="erro" mensagem={erro} onFechar={() => setErro('')} />}
 
@@ -379,7 +432,8 @@ export default function Gestao({ tela }: Props) {
               placeholder={tela === 'clientes' ? 'Buscar cliente...' : 'Buscar fornecedor...'}
               label={tela === 'clientes' ? 'Buscar cliente' : 'Buscar fornecedor'} />
             {tela === 'clientes' && clientesFiltrados.map((client) => <div className="r contact-row" key={client.id}>
-              <span>{capitalizarNome(client.nome)}<small>{client.telefone || client.endereco || 'Sem contato'}</small></span>
+              <span className="mz-initials-avatar light" aria-hidden="true">{iniciais(client.nome)}</span>
+              <span><b>{capitalizarNome(client.nome)}</b><small>{client.telefone || client.endereco || 'Sem contato'}</small></span>
               <div className="contact-row-actions">
                 <button className="lk icon-action" type="button" aria-label={`Editar ${client.nome}`} title="Editar"
                   onClick={() => editarCadastro(client)}><Icon name="edit" /></button>
@@ -393,7 +447,8 @@ export default function Gestao({ tela }: Props) {
               icon="users"
             />}
             {tela === 'fornecedores' && fornecedoresFiltrados.map((supplier) => <div className="r contact-row" key={supplier.id}>
-              <span>{supplier.nome}
+              <span className="mz-initials-avatar dark" aria-hidden="true">{iniciais(supplier.nome)}</span>
+              <span><b>{supplier.nome}</b>
                 <small>{supplier.contato || 'Sem contato'}</small>
                 {supplier.endereco && <small>{supplier.endereco}</small>}
               </span>
@@ -415,6 +470,9 @@ export default function Gestao({ tela }: Props) {
                   Carregar mais
                 </button>
               : null}
+            <button className="bt mz-btn-dark" type="button" onClick={acaoHeader}>
+              {tela === 'clientes' ? '+ Novo Cliente' : '+ Novo Fornecedor'}
+            </button>
           </section>
         </>
       )}
@@ -540,10 +598,95 @@ export default function Gestao({ tela }: Props) {
               </>
             )}
           </div>)}
+          <button className="bt mz-btn-dark" type="button" onClick={() => navigate('/vender')}>
+            + Novo Pedido
+          </button>
         </section>
       </>}
 
       {tela === 'financeiro' && <>
+        <div className="sg" role="tablist" aria-label="Visualização financeira">
+          {([['resumo', 'Resumo'], ['contas', 'Contas'], ['fluxo', 'Fluxo']] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={abaFinanceiro === key} className={abaFinanceiro === key ? 'a' : ''} onClick={() => setAbaFinanceiro(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {abaFinanceiro === 'resumo' && (
+          <>
+            <section className="cd mz-balance-card">
+              <small>Saldo do Período</small>
+              <b className={saldoPeriodo >= 0 ? 'signed-positive' : 'signed-negative'}>{formatBRL(saldoPeriodo)}</b>
+              <svg viewBox="0 0 220 50" className="mz-trend-svg" aria-hidden="true">
+                <polyline fill="none" stroke="var(--go)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={pontosGrafico} />
+              </svg>
+            </section>
+
+            <section className="cd mz-top-products-card">
+              <h2>Produtos Mais Vendidos</h2>
+              {topProdutos.length === 0 ? (
+                <EstadoVazio titulo="Sem vendas registradas" descricao="Os produtos mais vendidos aparecerão aqui." icon="chart" />
+              ) : (
+                <div className="mz-progress-list">
+                  {topProdutos.map((prod, idx) => {
+                    const pct = Math.round((prod.faturamento / totalTopFat) * 100)
+                    const width = Math.max(8, Math.round((prod.faturamento / maxTopFat) * 100))
+                    const tone = idx === 0 ? 'var(--br)' : idx === 1 ? 'var(--go)' : idx === 2 ? 'var(--mz-caramel)' : 'var(--gl)'
+                    return (
+                      <div key={prod.nome}>
+                        <div className="mz-progress-head">
+                          <span>{prod.nome}</span>
+                          <b>{pct}%</b>
+                        </div>
+                        <div className="mz-progress-track">
+                          <div className="mz-progress-fill" style={{ width: `${width}%`, background: tone }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <button className="bt mz-btn-dark" type="button" onClick={() => navigate('/compra')}>
+              Nova Compra
+            </button>
+          </>
+        )}
+
+        {abaFinanceiro === 'contas' && (
+          <section className="cd">
+            <div className="section-heading">
+              <h2>Contas Pendentes</h2>
+              <ContadorResultados quantidade={contasPendentes.length} entidade="conta" />
+            </div>
+            {!contasPendentes.length && (
+              <EstadoVazio titulo="Tudo em dia!" descricao="Não há contas a pagar ou receber pendentes." icon="check" />
+            )}
+            {contasPendentes.map((entry) => (
+              <div className="r" key={entry.id}>
+                <span className="finance-category-label">
+                  <span className="finance-category-name">{entry.descricao || entry.categoria || entry.tipo}</span>
+                  <small>{entry.tipo} · Venc.: {formatBRDate(entry.vencimento || entry.data)}</small>
+                </span>
+                <div className="mz-finance-actions">
+                  <b className={entry.tipo === 'receita' ? 'signed-positive' : 'signed-negative'}>
+                    {entry.tipo === 'receita' ? '+' : '-'}{formatBRL(entry.valor_cents)}
+                  </b>
+                  <button className="lk" type="button" onClick={async () => {
+                    try { await marcarLancamentoPago(db, entry.id); await carregar(); setConfirmacao(entry.tipo === 'receita' ? 'Receita marcada como recebida.' : 'Despesa marcada como paga.') }
+                    catch (error) { setErro(error instanceof Error ? error.message : String(error)) }
+                  }}>{entry.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>
+                </div>
+              </div>
+            ))}
+            <button className="bt mz-btn-dark" type="button" onClick={() => navigate('#financeiro-form')}>
+              + Novo Lançamento
+            </button>
+          </section>
+        )}
+
         {formAberto && <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) reset() }}><section className="cd add-dialog form-dialog" id="financeiro-form" role="dialog" aria-modal="true" aria-labelledby="financeiro-form-title">
           <FecharModal onClick={reset} />
           <h2 id="financeiro-form-title">Novo lançamento</h2>
@@ -565,13 +708,13 @@ export default function Gestao({ tela }: Props) {
           </div>
           <Selecao rotulo={tipo === 'receita' ? 'Recebimento' : 'Pagamento'} id="financeiro.pago" valor={pago}
             onChange={setPago} opcoes={tipo === 'receita' ? STATUS_RECEBIMENTO : STATUS_PAGAMENTO} />
-          <button className="bt" disabled={!descricao.trim() || !categoria.trim() || !(Number(valor) > 0) || salvando} onClick={() => void salvarConta()}
+          <button className="bt mz-btn-dark" disabled={!descricao.trim() || !categoria.trim() || !(Number(valor) > 0) || salvando} onClick={() => void salvarConta()}
             data-testid="financeiro.salvar">{salvando ? 'Salvando...' : 'Salvar lançamento'}</button>
         </section></div>}
-        <section className="cd">
+        {abaFinanceiro === 'fluxo' && <section className="cd">
           <div className="section-heading">
             <h2>Movimentações</h2>
-            <ContadorResultados quantidade={lancamentosFiltrados.length} entidade="movimentaçõe" />
+            <ContadorResultados quantidade={lancamentosFiltrados.length} entidade="movimentação" />
           </div>
           <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(20) }}
             placeholder="Buscar movimentação..." label="Buscar movimentação financeira" />
@@ -611,8 +754,12 @@ export default function Gestao({ tela }: Props) {
               Carregar mais movimentações
             </button>
           )}
-        </section>
+          <button className="bt mz-btn-dark" type="button" onClick={() => navigate('#financeiro-form')}>
+            + Novo Lançamento
+          </button>
+        </section>}
       </>}
-    </>
+      </div>
+    </div>
   )
 }

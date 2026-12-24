@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { carregarBase, custoTotalPorUnidade, type Base } from '../data/calculos'
 import { excluirProduto, salvarProduto, type VarianteRow } from '../data/repos'
 import { formatBRL } from '../domain/money'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { ajustarEstoque } from '../data/phase2'
+import { AppBar, CookieIcon } from './BrandArt'
 import { AlertaConclusao, BarraBusca, Campo, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, useModalAcessivel } from './ui'
 
 interface Linha {
@@ -335,10 +336,23 @@ export default function Produtos() {
   }
 
   return (
-    <>
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Produtos à venda</h1>
-      <p className="sb">Ligue cada receita às embalagens, rótulos e preços</p>
+    <div className="mz-page">
+      <AppBar
+        title="Produtos à venda"
+        backTo="/mais"
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label="Novo produto"
+            onClick={() => { limpar(); setFormAberto(true); focarCampo('produto.nome') }}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
+      <p className="sb">Ligue cada receita às embalagens, rótulos e preços.</p>
       <div className="cd">
         <div className="section-heading"><h2>Seus produtos</h2><ContadorResultados quantidade={produtosFiltrados.length} entidade="produto" /></div>
         <BarraBusca value={busca} onChange={(value) => { setBusca(value); setLimiteLista(12) }} placeholder="Buscar produto ou variante..." label="Buscar produto" />
@@ -348,24 +362,33 @@ export default function Produtos() {
           icon="box"
         />}
         {produtosVisiveis.map((produto) => (
-          <div className="product-row" key={produto.id}>
-            <span className="ic" aria-hidden="true"><Icon name="box" /></span>
-            <div className="product-row-content"><b className="product-name" title={produto.nome}>{produto.nome}</b>{produto.variantes.map((variant) => (
-              <div className="variant-stock" key={variant.id}>
-                <small>{variant.nome} · {formatBRL(variant.preco_cents)} · Saldo {variant.estoque_atual ?? 0}</small>
+          <div className="mz-list-card" key={produto.id}>
+            <div className="mz-list-card-top">
+              <CookieIcon size={40} />
+              <div className="mz-list-card-copy">
+                <b className="product-name" title={produto.nome}>{produto.nome}</b>
+                <small>{produto.variantes.length} variante(s)</small>
               </div>
-            ))}</div>
-            <div className="product-row-actions">
-            <button className="lk icon-action" aria-label={`Editar ${produto.nome}`} onClick={() => editar(produto)}><Icon name="edit" /></button>
-            <button className="lk icon-action" aria-label={`Excluir ${produto.nome}`} onClick={() => setProdutoPendente({ id: produto.id, nome: produto.nome })}><Icon name="trash" /></button>
-            <button className="lk icon-action product-stock-toggle" type="button" aria-label={`Mais ações de estoque para ${produto.nome}`} title="Ações de estoque"
-              aria-expanded={acoesEstoqueAbertas === produto.id}
-              onClick={() => {
-                setPaginaVariante(1)
-                setAcoesEstoqueAbertas((aberta) => aberta === produto.id ? null : produto.id)
-              }}>
-              <Icon name="add" />
-            </button>
+              <div className="product-row-actions">
+                <button className="lk icon-action" aria-label={`Editar ${produto.nome}`} onClick={() => editar(produto)}><Icon name="edit" /></button>
+                <button className="lk icon-action" aria-label={`Excluir ${produto.nome}`} onClick={() => setProdutoPendente({ id: produto.id, nome: produto.nome })}><Icon name="trash" /></button>
+                <button className="lk icon-action product-stock-toggle" type="button" aria-label={`Mais ações de estoque para ${produto.nome}`} title="Ações de estoque"
+                  aria-expanded={acoesEstoqueAbertas === produto.id}
+                  onClick={() => {
+                    setPaginaVariante(1)
+                    setAcoesEstoqueAbertas((aberta) => aberta === produto.id ? null : produto.id)
+                  }}>
+                  <Icon name="add" />
+                </button>
+              </div>
+            </div>
+            <div className="mz-variant-pills">
+              {produto.variantes.map((variant) => (
+                <div className="mz-variant-pill" key={variant.id}>
+                  <span>{variant.nome} · <strong>{formatBRL(variant.preco_cents)}</strong></span>
+                  <b className="mz-price">Saldo: {variant.estoque_atual ?? 0}</b>
+                </div>
+              ))}
             </div>
           </div>
         ))}
@@ -374,6 +397,10 @@ export default function Produtos() {
             Carregar mais produtos
           </button>
         )}
+        <button className="bt mz-btn-dark" type="button" onClick={() => { limpar(); setFormAberto(true); focarCampo('produto.nome') }}>
+          + Novo Produto
+        </button>
+      </div>
       </div>
       {produtoAcoes && <div className="alert-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setAcoesEstoqueAbertas(null)
@@ -512,7 +539,7 @@ export default function Produtos() {
           <div className="product-save-action">
             {editando && <button className="bt o" type="button" onClick={limpar}>Cancelar</button>}
             <button className="bt" type="button" disabled={!nome.trim() || nome.trim().length > 200 || !rec || linhas.length === 0 || salvando} data-testid="produto.salvar" onClick={salvar}>
-              {salvando ? 'Salvando...' : editando ? 'Salvar' : 'Salvar'}
+              {salvando ? 'Salvando...' : 'Salvar'}
             </button>
           </div>
         </div>
@@ -546,6 +573,6 @@ export default function Produtos() {
           </div>
         </section>
       </div>}
-    </>
+    </div>
   )
 }

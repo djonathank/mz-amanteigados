@@ -11,6 +11,7 @@ import { formatBRL } from '../domain/money'
 import { toBase, type Unit } from '../domain/units'
 import { capitalizarNome } from '../domain/text'
 import type { Receita } from '../domain/types'
+import { AppBar, CookieIcon } from './BrandArt'
 import { AlertaConclusao, BarraBusca, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, MensagemModal, Selecao, useModalAcessivel } from './ui'
 
 interface Linha {
@@ -85,6 +86,7 @@ export default function Receitas() {
   const [receitaPendente, setReceitaPendente] = useState<ReceitaRow | null>(null)
   const [busca, setBusca] = useState('')
   const [limiteLista, setLimiteLista] = useState(12)
+  const [abaReceita, setAbaReceita] = useState<'custo' | 'rendimento' | 'ficha'>('custo')
 
   const carregar = useCallback(async () => {
     const [listaInsumos, listaReceitas, listaItens, configuracao] = await Promise.all([
@@ -287,11 +289,43 @@ export default function Receitas() {
   const receitasVisiveis = receitasFiltradas.slice(0, limiteLista)
 
   return (
-    <>
+    <div className="mz-page">
       <AlertaConclusao mensagem={aviso} onConcluir={() => setAviso('')} />
       <MensagemModal tipo="erro" mensagem={aviso ? '' : erro} onFechar={() => setErro('')} />
-      <h1>Receitas</h1>
+      <AppBar
+        title="Receitas"
+        backTo="/mais"
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label="Nova receita"
+            onClick={() => { limpar(); setFormAberto(true); focarCampo('receita.nome') }}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
       <p className="sb">Fichas técnicas e custos das receitas</p>
+      <div className="sg mz-pill-tabs" role="tablist" aria-label="Visualização das receitas">
+        {([
+          ['custo', 'Custo'],
+          ['rendimento', 'Rendimento'],
+          ['ficha', 'Ficha Técnica'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={abaReceita === key}
+            className={abaReceita === key ? 'a' : ''}
+            onClick={() => setAbaReceita(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="cd">
         <div className="section-heading">
           <h2>Suas fichas técnicas</h2>
@@ -314,19 +348,32 @@ export default function Receitas() {
           }
           const rendimentoUtilReceita = recipe.rendimento_qtd * (1 - recipe.perda_pct)
           const custoTotalDaReceita = custoTotalPorUnidadeBase * rendimentoUtilReceita
-          const saida = recipe.rendimento_unidade === 'g'
-            ? Math.max(1, Math.floor(recipe.rendimento_qtd * 0.15))
-            : recipe.rendimento_unidade === 'ml'
-              ? Math.max(1, Math.floor(recipe.rendimento_qtd / 150))
-              : Math.max(1, Math.floor(recipe.rendimento_qtd / 8))
+          const itensDaReceita = itens.filter((item) => item.receita_id === recipe.id)
+          const subtitulo = avisoCusto
+            ? avisoCusto
+            : abaReceita === 'rendimento'
+              ? `Bruto: ${recipe.rendimento_qtd} ${recipe.rendimento_unidade} · Útil: ${Math.round(rendimentoUtilReceita)} ${recipe.rendimento_unidade} · Perda: ${Math.round(recipe.perda_pct * 100)}%`
+              : abaReceita === 'ficha'
+                ? `${itensDaReceita.length} ingrediente(s) · Tempo: ${recipe.tempo_min ?? 0} min`
+                : `${formatarValorReceita(custoTotalDaReceita)} total · ${formatarCustoUnitario(custoTotalPorUnidadeBase, recipe.rendimento_unidade)}`
           return (
-            <div className="r" key={recipe.id} data-testid="receita.item">
-              <span className="ic" aria-hidden="true"><Icon name="recipe" /></span>
-              <div>{recipe.nome}<small>{avisoCusto || `${formatarValorReceita(custoTotalDaReceita)} custo total da receita · ${formatarCustoUnitario(custoTotalPorUnidadeBase, recipe.rendimento_unidade)} custo total por ${recipe.rendimento_unidade}`}</small></div>
-              <div className="row-actions">
-                <Link className="lk" to={`/precificacao?receita=${recipe.id}&lote=${(custoTotalDaReceita / 100).toFixed(2)}&pacotes=${rendimentoUtilReceita}`}>Precificar</Link>
-                <button className="lk icon-action" aria-label={`Editar ${recipe.nome}`} onClick={() => editar(recipe.id)}><Icon name="edit" /></button>
-                <button className="lk icon-action" aria-label={`Excluir ${recipe.nome}`} onClick={() => setReceitaPendente(recipe)}><Icon name="trash" /></button>
+            <div className="mz-list-card" key={recipe.id} data-testid="receita.item">
+              <div className="mz-list-card-top">
+                <CookieIcon size={38} />
+                <div className="mz-list-card-copy">
+                  <b>{recipe.nome}</b>
+                  <small>{subtitulo}</small>
+                </div>
+                <div className="row-actions">
+                  <button className="lk icon-action" aria-label={`Editar ${recipe.nome}`} onClick={() => editar(recipe.id)}><Icon name="edit" /></button>
+                  <button className="lk icon-action" aria-label={`Excluir ${recipe.nome}`} onClick={() => setReceitaPendente(recipe)}><Icon name="trash" /></button>
+                </div>
+              </div>
+              <div className="mz-list-card-footer">
+                <span className="mz-chip neutral">Rende {Math.round(rendimentoUtilReceita)} {recipe.rendimento_unidade}</span>
+                <Link className="mz-chip-btn" to={`/precificacao?receita=${recipe.id}&lote=${(custoTotalDaReceita / 100).toFixed(2)}&pacotes=${rendimentoUtilReceita}`}>
+                  Precificar
+                </Link>
               </div>
             </div>
           )
@@ -336,6 +383,10 @@ export default function Receitas() {
             Carregar mais receitas
           </button>
         )}
+        <button className="bt mz-btn-dark" type="button" onClick={() => { limpar(); setFormAberto(true); focarCampo('receita.nome') }}>
+          + Nova Receita
+        </button>
+      </div>
       </div>
       {formAberto && <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) limpar() }}><section className="add-dialog form-dialog" id="receita-form" role="dialog" aria-modal="true" aria-labelledby="receita-form-title">
         <FecharModal onClick={limpar} />
@@ -408,6 +459,6 @@ export default function Receitas() {
         onCancelar={() => setReceitaPendente(null)}
         onConfirmar={() => void apagar()}
       />}
-    </>
+    </div>
   )
 }

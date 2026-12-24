@@ -32,6 +32,17 @@ const ICONOS = {
   check: <><path d="m5 12 4 4L19 6" /></>,
   lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
   close: <><path d="m6 6 12 12M18 6 6 18" /></>,
+  bag: <><path d="M6 7h12l1.5 13H4.5L6 7z" /><path d="M9 7a3 3 0 0 1 6 0" /></>,
+  bot: <><rect x="4" y="8" width="16" height="12" rx="4" /><path d="M12 4v4M9 14h.01M15 14h.01M9.5 17.5h5" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
+  spark: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
+  warning: <><path d="M12 3 2 20h20L12 3z" /><path d="M12 9v5M12 17h.01" /></>,
+  factory: <><path d="M3 20V9l6 4V9l6 4V5h6v15H3z" /><path d="M7 16h2M12 16h2M17 16h2" /></>,
+  download: <><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" /></>,
+  share: <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></>,
+  printer: <><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" /></>,
 } as const
 
 export function Icon({ name, size = 20 }: { name: keyof typeof ICONOS; size?: number }) {
@@ -83,7 +94,7 @@ export function BarraBusca({
 }) {
   return (
     <div className="list-toolbar">
-      <span className="list-search-icon"><Icon name="stock" size={18} /></span>
+      <span className="list-search-icon"><Icon name="search" size={17} /></span>
       <input
         className="list-search"
         aria-label={label}
@@ -109,11 +120,21 @@ export function BarraBusca({
   )
 }
 
+function pluralizarEntidade(entidade: string, quantidade: number): string {
+  if (quantidade === 1) return entidade
+  if (entidade === 'movimentação' || entidade === 'movimentaçõe') return 'movimentações'
+  if (entidade === 'fornecedor') return 'fornecedores'
+  if (entidade.endsWith('ão')) return `${entidade.slice(0, -2)}ões`
+  if (entidade.endsWith('r') || entidade.endsWith('z')) return `${entidade}es`
+  if (entidade.endsWith('m')) return `${entidade.slice(0, -1)}ns`
+  return `${entidade}s`
+}
+
 export function ContadorResultados({ quantidade, entidade = 'resultado' }: { quantidade: number; entidade?: string }) {
-  const nome = entidade === 'movimentação' ? 'movimentação' : entidade
+  const label = entidade === 'movimentaçõe' ? 'movimentação' : entidade
   return (
     <span className="list-result-count" role="status">
-      {quantidade} {nome}{entidade === 'movimentação' ? (quantidade === 1 ? '' : 's') : (quantidade === 1 ? '' : 's')}
+      {quantidade} {pluralizarEntidade(label, quantidade)}
     </span>
   )
 }
@@ -225,21 +246,85 @@ export function useModalAcessivel(aberto: boolean, aoFechar: () => void, seletor
 export function MensagemModal({
   tipo, mensagem, onFechar, titulo,
 }: {
-  tipo: 'sucesso' | 'erro'; mensagem: string; onFechar: () => void; titulo?: string
+  tipo: 'sucesso' | 'erro' | 'info' | 'alerta'; mensagem: string; onFechar: () => void; titulo?: string
 }) {
   useModalAcessivel(Boolean(mensagem), onFechar, '#mensagem-modal')
   if (!mensagem) return null
+  const titulosPadrao = {
+    sucesso: 'Sucesso!',
+    erro: 'Erro!',
+    info: 'Informação',
+    alerta: 'Atenção!',
+  } as const
+  const iconesPadrao = {
+    sucesso: 'check',
+    erro: 'close',
+    info: 'info',
+    alerta: 'warning',
+  } as const
+  const classeIcone = tipo === 'erro' ? ' danger' : tipo === 'info' ? ' info' : tipo === 'alerta' ? ' warning' : ''
   return (
-    <div className="alert-overlay">
+    <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onFechar() }}>
       <section id="mensagem-modal" className="alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="mensagem-modal-titulo" aria-describedby="mensagem-modal-texto">
         <FecharModal onClick={onFechar} />
-        <span className={`alert-icon${tipo === 'erro' ? ' danger' : ''}`}><Icon name={tipo === 'erro' ? 'close' : 'check'} size={26} /></span>
-        <h2 id="mensagem-modal-titulo">{titulo ?? (tipo === 'erro' ? 'Não foi possível concluir' : 'Tudo certo!')}</h2>
+        <span className={`alert-icon${classeIcone}`}><Icon name={iconesPadrao[tipo]} size={24} /></span>
+        <h2 id="mensagem-modal-titulo">{titulo ?? titulosPadrao[tipo]}</h2>
         <p id="mensagem-modal-texto">{mensagem}</p>
-        <div className="alert-actions">
-          <button className="bt o" type="button" onClick={onFechar}>Cancelar</button>
-          <button className="bt" type="button" autoFocus onClick={onFechar}>Confirmar</button>
+        <div className="alert-actions single">
+          <button className="bt" type="button" autoFocus onClick={onFechar}>OK</button>
         </div>
+      </section>
+    </div>
+  )
+}
+
+export function ModalOpcoes({
+  aberto,
+  titulo = 'Mais Opções',
+  opcoes,
+  onFechar,
+}: {
+  aberto: boolean
+  titulo?: string
+  opcoes: { label: string; icon?: keyof typeof ICONOS; onClick: () => void; disabled?: boolean }[]
+  onFechar: () => void
+}) {
+  useModalAcessivel(aberto, onFechar, '#opcoes-modal')
+  if (!aberto) return null
+  return (
+    <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onFechar() }}>
+      <section id="opcoes-modal" className="alert-dialog mz-options-dialog" role="dialog" aria-modal="true" aria-labelledby="opcoes-modal-titulo" tabIndex={-1}>
+        <p id="opcoes-modal-titulo" className="mz-options-title">{titulo}</p>
+        <div className="mz-options-list">
+          {opcoes.map((opcao) => (
+            <button
+              key={opcao.label}
+              type="button"
+              className="mz-option-item"
+              disabled={opcao.disabled}
+              onClick={() => { onFechar(); opcao.onClick() }}
+            >
+              {opcao.icon && <Icon name={opcao.icon} size={17} />}
+              <span>{opcao.label}</span>
+            </button>
+          ))}
+          <button type="button" className="mz-option-item cancel" onClick={onFechar}>
+            Cancelar
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export function ModalCarregando({ aberto, titulo = 'Processando...', mensagem = 'Aguarde um momento...' }: { aberto: boolean; titulo?: string; mensagem?: string }) {
+  if (!aberto) return null
+  return (
+    <div className="alert-overlay">
+      <section className="alert-dialog mz-loading-dialog" role="status" aria-live="polite">
+        <div className="mz-modal-spinner" aria-hidden="true" />
+        <h2>{titulo}</h2>
+        <p>{mensagem}</p>
       </section>
     </div>
   )

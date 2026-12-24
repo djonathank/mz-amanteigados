@@ -6,7 +6,8 @@ import { buscarVenda } from '../data/repos'
 import { formatBRL } from '../domain/money'
 import { formatBRDate } from '../domain/date'
 import { capitalizarNome } from '../domain/text'
-import { FecharModal } from './ui'
+import { AppBar } from './BrandArt'
+import { ModalOpcoes } from './ui'
 
 type Dados = Awaited<ReturnType<typeof buscarVenda>>
 
@@ -61,15 +62,17 @@ export default function Comprovante() {
   }, [db, id])
   if (!d?.venda) {
     return (
-      <>
-        <h1>Comprovante</h1>
-        {carregando
-          ? <p className="notice" role="status">Carregando comprovante...</p>
-          : erro
-            ? <p className="notice error" role="alert">{erro}</p>
-            : <p className="notice">Venda não encontrada.</p>}
-        <Link className="bt o" to="/vender">Voltar para vendas</Link>
-      </>
+      <div className="mz-page">
+        <AppBar title="Comprovante" backTo="/vender" />
+        <div className="mz-content">
+          {carregando
+            ? <p className="notice" role="status">Carregando comprovante...</p>
+            : erro
+              ? <p className="notice error" role="alert">{erro}</p>
+              : <p className="notice">Venda não encontrada.</p>}
+          <Link className="bt o" to="/vender">Voltar para vendas</Link>
+        </div>
+      </div>
     )
   }
 
@@ -137,41 +140,41 @@ export default function Comprovante() {
   }
 
   return (
-    <>
-      <h1>Comprovante</h1>
-      <p className="sb">Resumo da venda · {formatBRDate(d.venda.data)}</p>
-      <div className="hero" style={{ textAlign: 'center' }}>
-        <img className="receipt-logo" src="/assets/logoapp.jpeg" alt="MZ Bolachas da Maquiele" />
-        <small>Venda concluída</small><b data-testid="comprovante.total">{formatBRL(d.venda.total_cents)}</b>
-        <small>Pagamento: {formaPagamentoComprovante[d.venda.forma_pagamento] ?? d.venda.forma_pagamento}</small>
-        {d.venda.cliente_nome && <small>Cliente: {d.venda.cliente_nome}</small>}
+    <div className="mz-page">
+      <AppBar title="Comprovante" backTo="/vender" />
+      <div className="mz-content">
+        <p className="sb">Resumo da venda · {formatBRDate(d.venda.data)}</p>
+        <div className="hero" style={{ textAlign: 'center' }}>
+          <img className="receipt-logo" src="/assets/logoapp.jpeg" alt="MZ Bolachas da Maquiele" />
+          <small>Venda concluída</small>
+          <b data-testid="comprovante.total">{formatBRL(d.venda.total_cents)}</b>
+          <small>Pagamento: {formaPagamentoComprovante[d.venda.forma_pagamento] ?? d.venda.forma_pagamento}</small>
+          {d.venda.cliente_nome && <small>Cliente: {capitalizarNome(d.venda.cliente_nome)}</small>}
+        </div>
+        <div className="cd receipt-content">
+          <h2>Itens</h2>
+          <div className="receipt-items-header" aria-hidden="true"><span>Produto</span><span>Qtd.</span><span>Valor</span></div>
+          {d.itens.map((i, n) => <div className="r receipt-item" key={n}>
+            <div className="receipt-item-name" title={i.nome}>{i.quantidade}× {nomeProdutoComprovante(i.nome)}</div>
+            <b className="receipt-item-total">{formatBRL(i.quantidade * i.preco_unit_cents)}</b>
+          </div>)}
+          {d.venda.desconto_cents > 0 && <div className="r receipt-summary-row"><div>Desconto</div><b>-{formatBRL(d.venda.desconto_cents)}</b></div>}
+          <div className="r receipt-total-row"><div>Total</div><b>{formatBRL(d.venda.total_cents)}</b></div>
+        </div>
+        <div className="cd internal-summary"><div className="r"><div>Lucro estimado (interno)</div><b>{formatBRL(lucro)}</b></div></div>
+        <button className="bt mz-btn-dark" data-testid="comprovante.salvar-compartilhar" onClick={() => setOpcoesPdf(true)}>Salvar / Compartilhar</button>
+        {erro && <p className="notice error" role="alert">{erro}</p>}
+        <p className="receipt-note">O comprovante compartilhado não inclui dados internos de custo ou lucro.</p>
       </div>
-      <div className="cd receipt-content">
-        <h2>Itens</h2>
-        <div className="receipt-items-header" aria-hidden="true"><span>Produto</span><span>Qtd.</span><span>Valor</span></div>
-        {d.itens.map((i, n) => <div className="r receipt-item" key={n}>
-          <div className="receipt-item-name" title={i.nome}>{i.quantidade}× {nomeProdutoComprovante(i.nome)}</div>
-          <b className="receipt-item-total">{formatBRL(i.quantidade * i.preco_unit_cents)}</b>
-        </div>)}
-        {d.venda.desconto_cents > 0 && <div className="r receipt-summary-row"><div>Desconto</div><b>-{formatBRL(d.venda.desconto_cents)}</b></div>}
-        <div className="r receipt-total-row"><div>Total</div><b>{formatBRL(d.venda.total_cents)}</b></div>
-      </div>
-      <div className="cd internal-summary"><div className="r"><div>Lucro estimado (interno)</div><b>{formatBRL(lucro)}</b></div></div>
-      <button className="bt" data-testid="comprovante.salvar-compartilhar" onClick={() => setOpcoesPdf(true)}>Salvar/Compartilhar</button>
-      {erro && <p className="notice error" role="alert">{erro}</p>}
-      <p className="receipt-note">O comprovante compartilhado não inclui dados internos de custo ou lucro.</p>
-      {opcoesPdf && <div className="alert-overlay">
-        <section className="alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="comprovante-opcoes-title">
-          <FecharModal onClick={() => setOpcoesPdf(false)} />
-          <h2 id="comprovante-opcoes-title">Comprovante PDF</h2>
-          <p>Escolha como deseja usar o comprovante.</p>
-          <div className="alert-actions">
-            <button className="bt o" type="button" onClick={() => { setOpcoesPdf(false); void salvarPdf() }}>Salvar</button>
-            <button className="bt" type="button" onClick={() => { setOpcoesPdf(false); void compartilharPdf() }}>Compartilhar</button>
-          </div>
-          <button className="bt o" type="button" onClick={() => setOpcoesPdf(false)}>Cancelar</button>
-        </section>
-      </div>}
-    </>
+      <ModalOpcoes
+        aberto={opcoesPdf}
+        titulo="Comprovante PDF"
+        onFechar={() => setOpcoesPdf(false)}
+        opcoes={[
+          { label: 'Salvar PDF', icon: 'download', onClick: () => { void salvarPdf() } },
+          { label: 'Compartilhar', icon: 'share', onClick: () => { void compartilharPdf() } },
+        ]}
+      />
+    </div>
   )
 }

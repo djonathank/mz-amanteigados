@@ -6,13 +6,14 @@ import { lerConfig, registrarVenda } from '../data/repos'
 import { listarClientes, salvarEncomenda, type ClienteRow } from '../data/phase3'
 import { formatBRL } from '../domain/money'
 import { capitalizarNome } from '../domain/text'
-import { Campo, FecharModal, Selecao, SeletorData } from './ui'
+import { AppBar, CookieIcon } from './BrandArt'
+import { BarraBusca, Campo, FecharModal, Icon, Selecao, SeletorData } from './ui'
 
 const FORMAS: [string, string][] = [
   ['pix', 'Pix'],
   ['dinheiro', 'Dinheiro'],
-  ['cartao_debito', 'Cartão de débito'],
-  ['cartao_credito', 'Cartão de crédito'],
+  ['cartao_debito', 'Débito'],
+  ['cartao_credito', 'Crédito'],
 ]
 const padraoData = () => {
   const hoje = new Date()
@@ -35,6 +36,7 @@ export default function Vender() {
   const nav = useNavigate()
   const [base, setBase] = useState<Base | null>(null)
   const [carrinho, setCarrinho] = useState<Record<string, number>>({})
+  const [busca, setBusca] = useState('')
   const [forma, setForma] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [clientes, setClientes] = useState<ClienteRow[]>([])
@@ -46,6 +48,7 @@ export default function Vender() {
   const [motivoEstoque, setMotivoEstoque] = useState('')
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
+
   useEffect(() => {
     let ativo = true
     void Promise.all([carregarBase(db), listarClientes(db)]).then(([dados, customers]) => {
@@ -54,6 +57,7 @@ export default function Vender() {
       .catch((e) => { if (ativo) setErro(e instanceof Error ? e.message : String(e)) })
     return () => { ativo = false }
   }, [db])
+
   useEffect(() => {
     if (!forma) return
     let ativo = true
@@ -64,10 +68,26 @@ export default function Vender() {
     })
     return () => { ativo = false }
   }, [db, forma])
-  if (!base) return erro
-    ? <p className="notice error" role="alert">{erro}</p>
-    : <p className="notice" role="status">Carregando produtos...</p>
 
+  const qtdTotal = Object.values(carrinho).reduce((s, n) => s + n, 0)
+
+  if (!base) {
+    return (
+      <div className="mz-page">
+        <AppBar title="Nova Venda" backTo="/" />
+        <div className="mz-content">
+          {erro
+            ? <p className="notice error" role="alert">{erro}</p>
+            : <p className="notice" role="status">Carregando produtos...</p>}
+        </div>
+      </div>
+    )
+  }
+
+  const termo = busca.trim().toLocaleLowerCase('pt-BR')
+  const variantesVisiveis = base.variantes.filter((v) =>
+    !termo || `${v.nome} ${v.produto_nome}`.toLocaleLowerCase('pt-BR').includes(termo),
+  )
   const itens = base.variantes.filter((v) => carrinho[v.id])
   const subtotal = itens.reduce((s, v) => s + carrinho[v.id] * v.preco_cents, 0)
   const descontoCents = Math.round(Number(desconto || 0) * 100)
@@ -82,6 +102,7 @@ export default function Vender() {
   const mudar = (id: string, d: number) => setCarrinho((atual) => ({ ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }))
   const estoqueAgendadoInsuficiente = modo === 'agendada' && itens.some((item) =>
     (item.estoque_atual ?? 0) <= 0 || carrinho[item.id] > (item.estoque_atual ?? 0))
+
   const finalizar = async (motivoEstoqueNegativo?: string) => {
     if (!itens.length || salvando || !clienteId || (modo === 'agora' && (!forma || descontoCents > subtotal))
       || (modo === 'agendada' && (!dataEntrega || dataEntrega < dataMinimaEncomenda))) return
@@ -127,87 +148,159 @@ export default function Vender() {
   }
 
   return (
-    <>
-      <h1>Vendas</h1>
-      <p className="sb">Venda agora ou agende uma venda para outra data.</p>
-      <div className="sg" role="group" aria-label="Tipo de pedido">
-        <button type="button" className={modo === 'agora' ? 'a' : ''} onClick={() => setModo('agora')}>Vender agora</button>
-        <button type="button" className={modo === 'agendada' ? 'a' : ''} onClick={() => { setModo('agendada'); if (dataEntrega < dataMinimaEncomenda) setDataEntrega(dataMinimaEncomenda) }}>Venda agendada</button>
-      </div>
-      {erro && <p className="notice error" role="alert">{erro}</p>}
-      {base.variantes.length === 0 && <p className="notice">Cadastre um produto em Mais, Produtos à venda.</p>}
-      <section className="cd order-intro-card">
-        <h2>Pedido</h2>
-        <Selecao rotulo="Cliente obrigatório" placeholder="Selecionar cliente" id="venda.cliente" valor={clienteId}
-          onChange={setClienteId} opcoes={clientes.map((customer) => [customer.id, capitalizarNome(customer.nome)])} />
-        <div className="order-intro-summary"><span>Quantidade</span><b>{itens.reduce((sum, item) => sum + carrinho[item.id], 0) || 0} un</b></div>
-      </section>
-      {clienteId && <>
-      <section className="sales-products">
-        <div className="g product-grid">
-        {base.variantes.map((v) => (
-          <button className="tl" key={v.id} data-testid="venda.produto" onClick={() => mudar(v.id, 1)}>
-            <span className="product-add" aria-hidden="true">+</span>
-            <strong title={v.nome}>{nomeProdutoVenda(v.nome, 25)}</strong>{formatBRL(v.preco_cents)}
-          </button>
-        ))}
+    <div className="mz-page">
+      <AppBar
+        title="Nova Venda"
+        backTo="/"
+        right={(
+          <span className="mz-cart-badge" aria-label={`${qtdTotal} item(ns) no carrinho`}>
+            <Icon name="cart" size={16} />
+            <b>{qtdTotal}</b>
+          </span>
+        )}
+      />
+
+      <div className="mz-content">
+        <div className="sg" role="group" aria-label="Tipo de pedido">
+          <button type="button" className={modo === 'agora' ? 'a' : ''} onClick={() => setModo('agora')}>Vender agora</button>
+          <button type="button" className={modo === 'agendada' ? 'a' : ''} onClick={() => { setModo('agendada'); if (dataEntrega < dataMinimaEncomenda) setDataEntrega(dataMinimaEncomenda) }}>Venda agendada</button>
         </div>
-      </section>
-      {itens.length > 0 && <div className="cd cart-card">
-          <h2>{modo === 'agendada' ? 'Venda agendada' : 'Sua venda'}</h2>
-          <div className="cart-lines">
-            {itens.map((item) => <div className="r cart-line" key={item.id}>
-              <span title={item.nome}>{item.nome}<small>{formatBRL(item.preco_cents * carrinho[item.id])}</small></span>
-              <div className="quantity-controls" aria-label={`Quantidade de ${item.produto_nome} ${item.nome}`}>
-                <button className="lk" type="button" aria-label={`Remover uma unidade de ${item.nome}`} onClick={() => mudar(item.id, -1)}>−</button>
-                <b>{carrinho[item.id]}</b>
-                <button className="lk" type="button" aria-label={`Adicionar uma unidade de ${item.nome}`} onClick={() => mudar(item.id, 1)}>+</button>
+
+        {erro && <p className="notice error" role="alert">{erro}</p>}
+        {base.variantes.length === 0 && <p className="notice">Cadastre um produto em Mais → Produtos à venda.</p>}
+
+        <section className="cd mz-sale-client">
+          <Selecao
+            rotulo="Cliente"
+            placeholder="Selecionar cliente"
+            id="venda.cliente"
+            valor={clienteId}
+            onChange={setClienteId}
+            opcoes={clientes.map((customer) => [customer.id, capitalizarNome(customer.nome)])}
+            required
+          />
+          {!clientes.length && (
+            <button type="button" className="lk" onClick={() => nav('/clientes#clientes-form')}>
+              + Cadastrar primeiro cliente
+            </button>
+          )}
+        </section>
+
+        {clienteId && (
+          <>
+            <section className="sales-products">
+              <div className="section-heading">
+                <h2>Produtos</h2>
+                <span className="list-result-count">{qtdTotal} un</span>
               </div>
-            </div>)}
-          </div>
-          {modo === 'agendada' ? <>
-            <SeletorData rotulo="Data da entrega" id="encomenda.data" valor={dataEntrega}
-              min={dataMinimaEncomenda} required onChange={setDataEntrega} />
-            <Campo rotulo="Observações" id="encomenda.observacoes" valor={observacoes} onChange={setObservacoes} />
-          </> : <>
-            <SeletorData rotulo="Data da venda" id="venda.data" valor={hoje} disabled onChange={() => undefined} />
-            <Campo rotulo="Desconto (R$)" id="venda.desconto" valor={desconto} onChange={setDesconto} mascara="dinheiro" />
-          </>}
-          {descontoCents > subtotal && <p className="notice error" role="alert">O desconto não pode ser maior que o subtotal.</p>}
-         </div>}
-      {modo === 'agora' && itens.length > 0 && <div className="sg approved-payment" role="group" aria-label="Forma de pagamento">
-        {FORMAS.map(([value, label]) => <button key={value} type="button" className={forma === value ? 'a' : ''} onClick={() => setForma(value)}>{label}</button>)}
-      </div>}
-      {itens.length > 0 && (
-        <div className="sales-summary" role="region" aria-label="Resumo do carrinho">
-          <div className="sales-summary-details">
-            <div className="sales-summary-row"><span>Quantidade de itens</span><b>{itens.reduce((sum, item) => sum + carrinho[item.id], 0)} un</b></div>
-            <div className="sales-summary-row"><span>Valor total dos itens</span><b>{formatBRL(subtotal)}</b></div>
-            <div className="sales-summary-row"><span>Valor total de desconto</span><b>{formatBRL(modo === 'agora' ? descontoCents : 0)}</b></div>
-            <div className="sales-summary-row"><span>Valor total das taxas</span><b>{formatBRL(taxaCents)}</b></div>
-            <div className="sales-summary-row sales-summary-grand-total"><span>Valor total da compra</span><b>{formatBRL(total)}</b></div>
-          </div>
-          <button className="bt" data-testid="venda.finalizar"
-            disabled={salvando || !clienteId || (modo === 'agora' && (!forma || descontoCents > subtotal))
-              || (modo === 'agendada' && (!dataEntrega || dataEntrega < dataMinimaEncomenda))}
-            onClick={() => void finalizar()}>
-            {salvando ? 'Salvando...' : modo === 'agora' ? 'Finalizar venda' : 'Agendar venda'}
-          </button>
+              <BarraBusca value={busca} onChange={setBusca} placeholder="Buscar produto..." label="Buscar produto" />
+              <div className="g product-grid">
+                {variantesVisiveis.map((v) => {
+                  const qty = carrinho[v.id] ?? 0
+                  return (
+                    <button
+                      type="button"
+                      className={`mz-product-card${qty > 0 ? ' selected' : ''}`}
+                      key={v.id}
+                      data-testid="venda.produto"
+                      onClick={() => mudar(v.id, 1)}
+                    >
+                      <CookieIcon size={40} />
+                      <div className="mz-product-card-info">
+                        <strong title={v.nome}>{nomeProdutoVenda(v.nome, 28)}</strong>
+                        <small>{v.peso_g ? `${v.peso_g} g` : v.volume_ml ? `${v.volume_ml} ml` : `Saldo: ${v.estoque_atual ?? 0}`}</small>
+                        <b className="mz-price">{formatBRL(v.preco_cents)}</b>
+                      </div>
+                      {qty > 0 && <span className="mz-product-qty">{qty}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+
+            {itens.length > 0 && (
+              <div className="cd cart-card">
+                <h2>{modo === 'agendada' ? 'Itens do agendamento' : 'Carrinho'}</h2>
+                <div className="cart-lines">
+                  {itens.map((item) => (
+                    <div className="mz-cart-item" key={item.id}>
+                      <CookieIcon size={36} />
+                      <div className="mz-cart-item-info">
+                        <b title={item.nome}>{item.nome}</b>
+                        <small>{formatBRL(item.preco_cents)} un · Subtotal {formatBRL(item.preco_cents * carrinho[item.id])}</small>
+                      </div>
+                      <div className="mz-stepper" aria-label={`Quantidade de ${item.produto_nome} ${item.nome}`}>
+                        <button type="button" aria-label={`Remover uma unidade de ${item.nome}`} onClick={() => mudar(item.id, -1)}>−</button>
+                        <span>{carrinho[item.id]}</span>
+                        <button type="button" aria-label={`Adicionar uma unidade de ${item.nome}`} onClick={() => mudar(item.id, 1)}>+</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {modo === 'agendada' ? (
+                  <>
+                    <SeletorData rotulo="Data da entrega" id="encomenda.data" valor={dataEntrega} min={dataMinimaEncomenda} required onChange={setDataEntrega} />
+                    <Campo rotulo="Observações" id="encomenda.observacoes" valor={observacoes} onChange={setObservacoes} />
+                  </>
+                ) : (
+                  <>
+                    <SeletorData rotulo="Data da venda" id="venda.data" valor={hoje} disabled onChange={() => undefined} />
+                    <Campo rotulo="Desconto (R$)" id="venda.desconto" valor={desconto} onChange={setDesconto} mascara="dinheiro" />
+                  </>
+                )}
+                {descontoCents > subtotal && <p className="notice error" role="alert">O desconto não pode ser maior que o subtotal.</p>}
+              </div>
+            )}
+
+            {modo === 'agora' && itens.length > 0 && (
+              <div className="sg approved-payment" role="group" aria-label="Forma de pagamento">
+                {FORMAS.map(([value, label]) => (
+                  <button key={value} type="button" className={forma === value ? 'a' : ''} onClick={() => setForma(value)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {itens.length > 0 && (
+              <div className="cd mz-sale-totals" role="region" aria-label="Resumo do carrinho">
+                <div className="mz-total-row"><span>Subtotal ({qtdTotal} un)</span><span>{formatBRL(subtotal)}</span></div>
+                <div className="mz-total-row"><span>Desconto</span><span>{formatBRL(modo === 'agora' ? descontoCents : 0)}</span></div>
+                <div className="mz-total-row"><span>Taxas</span><span>{formatBRL(taxaCents)}</span></div>
+                <div className="mz-total-row grand"><span>Total</span><b>{formatBRL(total)}</b></div>
+                <button
+                  type="button"
+                  className="bt mz-btn-dark"
+                  data-testid="venda.finalizar"
+                  disabled={salvando || !clienteId || (modo === 'agora' && (!forma || descontoCents > subtotal))
+                    || (modo === 'agendada' && (!dataEntrega || dataEntrega < dataMinimaEncomenda))}
+                  onClick={() => void finalizar()}
+                >
+                  <Icon name="cart" size={17} />
+                  <span>{salvando ? 'Salvando...' : modo === 'agora' ? 'Finalizar Venda' : 'Agendar Venda'}</span>
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {motivoEstoquePendente && (
+        <div className="alert-overlay">
+          <section className="alert-dialog stock-modal" role="alertdialog" aria-modal="true" aria-labelledby="motivo-estoque-titulo">
+            <FecharModal onClick={() => { setMotivoEstoquePendente(''); setMotivoEstoque('') }} />
+            <h2 id="motivo-estoque-titulo">{modo === 'agendada' ? 'Confirmar pedido com estoque zerado ou negativo' : 'Confirmar venda com estoque zerado ou negativo'}</h2>
+            <p className="notice error">{motivoEstoquePendente}</p>
+            <Campo rotulo="Motivo" id="venda.motivo-estoque" valor={motivoEstoque} onChange={setMotivoEstoque} />
+            <div className="alert-actions">
+              <button className="bt o" type="button" onClick={() => { setMotivoEstoquePendente(''); setMotivoEstoque('') }}>Cancelar</button>
+              <button className="bt" type="button" disabled={!motivoEstoque.trim() || salvando} onClick={() => { setMotivoEstoquePendente(''); void finalizar(motivoEstoque.trim()) }}>
+                {modo === 'agendada' ? 'Agendar pedido' : 'Confirmar venda'}
+              </button>
+            </div>
+          </section>
         </div>
       )}
-      </>}
-      {motivoEstoquePendente && <div className="alert-overlay">
-        <section className="cd stock-modal" role="alertdialog" aria-modal="true" aria-labelledby="motivo-estoque-titulo">
-          <FecharModal onClick={() => { setMotivoEstoquePendente(''); setMotivoEstoque('') }} />
-          <h2 id="motivo-estoque-titulo">{modo === 'agendada' ? 'Confirmar pedido com estoque zerado ou negativo' : 'Confirmar venda com estoque zerado ou negativo'}</h2>
-          <p className="notice error">{motivoEstoquePendente}</p>
-          <Campo rotulo="Motivo" id="venda.motivo-estoque" valor={motivoEstoque} onChange={setMotivoEstoque} />
-          <div className="alert-actions">
-            <button className="bt o" type="button" onClick={() => { setMotivoEstoquePendente(''); setMotivoEstoque('') }}>Cancelar</button>
-            <button className="bt" type="button" disabled={!motivoEstoque.trim() || salvando} onClick={() => { setMotivoEstoquePendente(''); void finalizar(motivoEstoque.trim()) }}>{modo === 'agendada' ? 'Agendar pedido' : 'Confirmar venda'}</button>
-          </div>
-        </section>
-      </div>}
-    </>
+    </div>
   )
 }

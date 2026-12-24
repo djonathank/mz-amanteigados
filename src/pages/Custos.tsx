@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { lerConfig, salvarConfig } from '../data/repos'
+import { AppBar } from './BrandArt'
 import { Campo, CarregandoLinhas, MensagemModal } from './ui'
 
 const CAMPOS: [string, string, string, 'dinheiro' | 'percentual'][] = [
@@ -64,15 +64,14 @@ export default function Custos() {
   }
 
   return (
-    <>
+    <div className="mz-page">
       <MensagemModal tipo="sucesso" mensagem={confirmacao} onFechar={() => setConfirmacao('')} />
       <MensagemModal tipo="erro" mensagem={erro} onFechar={() => setErro('')} />
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Custos</h1>
+      <AppBar title="Custos e taxas" backTo="/mais" />
+      <div className="mz-content">
       <p className="sb">Valores usados para calcular o preço dos produtos</p>
       {carregando ? <div className="cd"><CarregandoLinhas quantidade={3} /></div> : (
         <div className="cd">
-          <h2>Custos e taxas</h2>
           <div className="settings-grid costs-settings-grid">
             {CAMPOS.map(([key, rotulo, , mascara]) => (
               <Campo key={key} rotulo={rotulo} id={`custos.${key}`} valor={valores[key] ?? ''}
@@ -86,12 +85,13 @@ export default function Custos() {
                 }} />
             ))}
           </div>
-          <button className="bt" disabled={!valido || salvando} data-testid="custos.salvar" onClick={() => void salvar()}>
+          <button className="bt mz-btn-dark" disabled={!valido || salvando} data-testid="custos.salvar" onClick={() => void salvar()}>
             {salvando ? 'Salvando...' : 'Salvar'}
           </button>
           {!valoresValidos && <p className="notice">Percentuais devem ficar entre 0% e 100%; valores em reais, entre R$ 0,00 e R$ 999.999,00.</p>}
         </div>
       )}
-    </>
+      </div>
+    </div>
   )
 }

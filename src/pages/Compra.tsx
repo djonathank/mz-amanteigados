@@ -9,7 +9,8 @@ import {
 import { baseOf, costPerBase, formatQuantity, toBase, type Unit } from '../domain/units'
 import { weightedAverageCost } from '../domain/cost'
 import { listarFornecedores, type FornecedorRow } from '../data/phase3'
-import { AlertaConclusao, BarraBusca, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
+import { AppBar } from './BrandArt'
+import { AlertaConclusao, Campo, CarregandoLinhas, ConfirmacaoAcao, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
 import { formatBRL, formatBRLUnitario } from '../domain/money'
 import { filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDate, localDateString } from '../domain/date'
@@ -365,11 +366,25 @@ export default function Compra() {
   useModalAcessivel(confirmarDescarteFormulario, () => setConfirmarDescarteFormulario(false), '#compra-descartar-formulario')
 
   return (
-    <>
+    <div className="mz-page">
+      <AppBar
+        title="Compras"
+        backTo="/mais"
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label="Registrar compra"
+            disabled={!insumos.length}
+            onClick={abrirFormulario}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
       <AlertaConclusao mensagem={confirmacao} onConcluir={() => setConfirmacao('')} />
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Compras</h1>
-      <p className="sb">Registre suas compras, acompanhe pagamentos e controle vencimentos. Compras pagas não podem ser canceladas, enquanto compras em aberto podem ser revisadas.</p>
+      <p className="sb">Registre suas compras, acompanhe pagamentos e controle vencimentos.</p>
       {erro && <p className="notice error" role="alert">{erro}</p>}
       {!carregando && <section className="scheduled-dashboard purchase-list" aria-labelledby="purchase-title">
         <div className="section-heading"><h2>Histórico de compras</h2></div>
@@ -392,7 +407,7 @@ export default function Compra() {
             onClick={() => setStatusCompra(value)}>{label}</button>)}
         </div>
         <div className="purchase-filters">
-          <div className="search-field"><Icon name="stock" /><input aria-label="Buscar compra" placeholder="Buscar insumo ou fornecedor" value={busca} onChange={(event) => setBusca(event.target.value)} /></div>
+          <div className="search-field"><Icon name="search" size={17} /><input aria-label="Buscar compra" placeholder="Buscar insumo ou fornecedor" value={busca} onChange={(event) => setBusca(event.target.value)} /></div>
           <div className="purchase-supplier"><Selecao rotulo="Fornecedor" id="compra.filtro-fornecedor" valor={filtroFornecedor || 'todos'} onChange={(value) => setFiltroFornecedor(value === 'todos' ? '' : value)}
             opcoes={[['todos', 'Todos'], ...fornecedores.map((row) => [row.id, row.nome] as [string, string])]} /></div>
           <Selecao rotulo="Ordenar por" id="compras.ordenacao" valor={ordenacaoCompra} onChange={(value) => setOrdenacaoCompra(value as 'data' | 'valor' | 'nome')}
@@ -436,6 +451,11 @@ export default function Compra() {
           <strong className="signed-negative">-{formatBRL(compra.total_cents)}</strong>
           <button className="lk" type="button" onClick={() => void abrirDetalhe(compra)}>Detalhes</button>
         </article>)}
+        {insumos.length > 0 && (
+          <button className="bt mz-btn-dark" type="button" onClick={abrirFormulario}>
+            + Registrar Compra
+          </button>
+        )}
       </section>}
       {carregando && <div className="cd"><CarregandoLinhas quantidade={4} /></div>}
       {!carregando && !insumos.length && <EstadoVazio
@@ -520,10 +540,10 @@ export default function Compra() {
             <div className="purchase-total"><span>Total da compra</span><b>{formatBRL(totalCompra)}</b></div>
             <div className="form-actions">
               <button className="bt o" type="button" disabled={salvando} onClick={descartarFormulario}>
-                {compraEditando ? 'Cancelar' : 'Cancelar'}
+                Cancelar
               </button>
-              <button className="bt" type="button" disabled={!valido || salvando} data-testid="compra.salvar" onClick={() => void salvar()}>
-                {salvando ? 'Salvando...' : compraEditando ? 'Salvar' : 'Salvar'}
+              <button className="bt mz-btn-dark" type="button" disabled={!valido || salvando} data-testid="compra.salvar" onClick={() => void salvar()}>
+                {salvando ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </div>
@@ -551,7 +571,7 @@ export default function Compra() {
               : <span>Média estimada após a compra: {formatBRL(mediaEstimada)} por {insumo?.unidade_base}</span>}
           </li>)}</ul>
           <p>{compraEditando ? 'Salvar esta edição' : 'Registrar a compra'} recalculará a média ponderada do estoque.</p>
-          <div className="alert-actions"><button className="bt o" type="button" onClick={() => setConfirmarCustoAberto(false)}>Cancelar</button><button className="bt" type="button" onClick={() => void salvar(true)}>{compraEditando ? 'Confirmar' : 'Confirmar'}</button></div>
+          <div className="alert-actions"><button className="bt o" type="button" onClick={() => setConfirmarCustoAberto(false)}>Cancelar</button><button className="bt" type="button" onClick={() => void salvar(true)}>Confirmar</button></div>
         </section>
       </div>}
       {carregandoDetalhe && <p className="notice" role="status">Carregando detalhes da compra...</p>}
@@ -572,11 +592,10 @@ export default function Compra() {
           {compraDetalhe.vencimento && <p>Vencimento: {new Date(compraDetalhe.vencimento).toLocaleDateString('pt-BR')}</p>}
           {compraDetalhe.cancelada_em && <p className="notice warning">Cancelada em {new Date(compraDetalhe.cancelada_em).toLocaleString('pt-BR')}: {compraDetalhe.motivo_cancelamento}</p>}
           {!compraDetalhe.pago && !compraDetalhe.cancelada_em && <>
-            <Selecao rotulo="Forma de pagamento" id="compra.forma-quitar" valor={formaPagamentoLabel(compraDetalhe.forma_pagamento)}
+            <Selecao rotulo="Forma de pagamento" id="compra.forma-quitar" valor={formaPagamentoDetalhe}
               onChange={setFormaPagamentoDetalhe} opcoes={[['pendente', 'A definir'], ...FORMAS_PAGAMENTO]} />
-            <button className="bt" type="button" onClick={() => void marcarComoPago(compraDetalhe.id)}>Pagar</button>
+            <button className="bt mz-btn-dark" type="button" onClick={() => void marcarComoPago(compraDetalhe.id)}>Pagar</button>
             <button className="bt o" type="button" onClick={() => void abrirEdicao(compraDetalhe)}>
-              {/* <Icon name="edit" />  */}
               Editar
             </button>
           </>}
@@ -597,8 +616,8 @@ export default function Compra() {
           <span className="alert-icon danger"><Icon name="trash" size={26} /></span>
           <h2 id="cancelar-compra-title">Cancelar compra?</h2>
           <p>A compra será mantida no histórico como cancelada. O sistema tentará conciliar estoque, custo médio e financeiro; saldos negativos impedem o cancelamento.</p>
-          <label className="fl"><small>Motivo do cancelamento (obrigatório)</small>
-            <label htmlFor="compra-motivo-cancelamento">Motivo do cancelamento</label>
+          <label className="fl" htmlFor="compra-motivo-cancelamento">
+            <small>Motivo do cancelamento (obrigatório)</small>
             <input id="compra-motivo-cancelamento" value={motivoCancelamento} onChange={(event) => setMotivoCancelamento(event.target.value)} />
           </label>
           <div className="alert-actions">
@@ -609,6 +628,7 @@ export default function Compra() {
           </div>
         </section>
       </div>}
-    </>
+      </div>
+    </div>
   )
 }

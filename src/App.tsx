@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
@@ -25,34 +25,24 @@ const Vender = lazy(() => import('./pages/Vender'))
 const Relatorios = lazy(() => import('./pages/Relatorios'))
 const Gestao = lazy(() => import('./pages/Gestao'))
 const Producao = lazy(() => import('./pages/Producao'))
+const MzIa = lazy(() => import('./pages/MzIa'))
 
 const tabs = [
   ['/', 'Início', 'home'],
-  ['/receitas', 'Receitas', 'recipe'],
-  ['/vender', 'Vender', 'sell'],
   ['/estoque', 'Estoque', 'stock'],
+  ['/vender', 'Vendas', 'bag'],
+  ['/financeiro', 'Financeiro', 'cost'],
   ['/mais', 'Mais', 'more'],
 ] as const
 
-function destinoCadastro(pathname: string): string {
-  if (pathname === '/' || pathname.startsWith('/venda/')) return '/vender'
-  if (pathname === '/receitas') return '/receitas#receita-form'
-  if (pathname === '/produtos') return '/produtos#produto-form'
-  if (pathname === '/estoque') return '/estoque#insumo-form'
-  if (pathname === '/compra') return '/compra#compra-form'
-  if (pathname === '/planejamento') return '/planejamento#compra-form'
-  if (pathname === '/producao') return '/producao'
-  if (pathname === '/clientes' || pathname === '/fornecedores') return `${pathname}#${pathname.slice(1)}-form`
-  if (pathname === '/encomendas') return '/vender'
-  if (pathname === '/financeiro') return '/financeiro#financeiro-form'
-  if (pathname === '/categorias') return '/categorias#categoria-form'
-  if (['/mais', '/menu', '/relatorios', '/custos', '/precificacao'].includes(pathname)) return '/vender'
-  return pathname
-}
+const MAIS_ROUTES = [
+  '/mais', '/menu', '/produtos', '/compra', '/custos', '/precificacao',
+  '/planejamento', '/relatorios', '/clientes', '/fornecedores', '/encomendas',
+  '/categorias', '/producao', '/receitas', '/ia',
+]
 
 function Navegacao() {
   const location = useLocation()
-  const navigate = useNavigate()
   const { pathname } = location
 
   useEffect(() => {
@@ -63,55 +53,24 @@ function Navegacao() {
     return () => window.cancelAnimationFrame(frame)
   }, [location.hash, pathname])
 
-  const abrirCadastro = () => {
-    if (pathname === '/estoque') {
-      navigate('/estoque#insumo-form')
-      return
-    }
-    if (pathname === '/produtos') {
-      navigate('/produtos#produto-form')
-      return
-    }
-    navigate(destinoCadastro(pathname))
-  }
-
   return (
     <nav className="nv" aria-label="Navegação principal">
       {tabs.map(([path, label, icon]) => {
-        if (path === '/vender') {
-          const vendaAtiva = pathname === '/vender' || pathname.startsWith('/venda/')
-          return (
-            <button
-              key={path}
-              type="button"
-              className={`nav-add${vendaAtiva ? ' active' : ''}`}
-              aria-label="Criar novo"
-              data-testid="nav.add"
-              onClick={abrirCadastro}
-            >
-              <span className="nav-add-symbol" aria-hidden="true">+</span>
-            </button>
-          )
-        }
-
-        const utilitario = label === 'Mais' && [
-          '/mais', '/menu', '/produtos', '/compra', '/custos', '/precificacao',
-          '/planejamento', '/relatorios', '/clientes', '/fornecedores', '/encomendas', '/financeiro', '/categorias',
-          '/producao',
-        ].includes(pathname)
+        const vendaAtiva = path === '/vender' && (pathname === '/vender' || pathname.startsWith('/venda/'))
+        const maisAtivo = path === '/mais' && MAIS_ROUTES.includes(pathname)
         return (
           <NavLink
             key={path}
             to={path}
-            end
-            className={({ isActive }) => isActive || utilitario ? 'active' : undefined}
+            end={path === '/'}
+            className={({ isActive }) => (isActive || vendaAtiva || maisAtivo ? 'active' : undefined)}
             onClick={(event) => {
               if (path === '/mais' && pathname === '/mais') {
                 event.preventDefault()
                 window.scrollTo(0, 0)
               }
             }}
-            data-testid={`nav.${label.toLowerCase()}`}
+            data-testid={`nav.${label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}`}
           >
             <span className="nav-icon"><Icon name={icon} size={19} /></span>
             <span className="nav-label">{label}</span>
@@ -139,7 +98,6 @@ function Rotas() {
   const db = useDb()
   const google = useGoogleSync()
   const [perfil, setPerfil] = useState<string | null>(null)
-  // const [rotaSincronizada, setRotaSincronizada] = useState<string | null>(null)
   const loginForcado = Boolean(
     location.state
       && typeof location.state === 'object'
@@ -178,30 +136,13 @@ function Rotas() {
     window.scrollTo(0, 0)
   }, [location.pathname])
 
-  // useEffect(() => {
-  //   let ativo = true
-  //   const rota = location.pathname
-  //   if (!google.autenticacaoPronta || !google.email) {
-  //     setRotaSincronizada(rota)
-  //     return () => { ativo = false }
-  //   }
-
-  //   setRotaSincronizada(null)
-  //   void google.sincronizarAgora()
-  //     .catch(() => undefined)
-  //     .finally(() => {
-  //       if (ativo) setRotaSincronizada(rota)
-  //     })
-  //   return () => { ativo = false }
-  // }, [google.autenticacaoPronta, google.email, google.sincronizarAgora, location.pathname])
-
   useEffect(() => {
     let ativo = true
     const carregarPerfil = () => {
       void lerConfig(db).then((config) => {
-      if (ativo) setPerfil(config.nome_usuario?.trim() ?? '')
+        if (ativo) setPerfil(config.nome_usuario?.trim() ?? '')
       }).catch(() => {
-      if (ativo) setPerfil('')
+        if (ativo) setPerfil('')
       })
     }
     carregarPerfil()
@@ -214,41 +155,47 @@ function Rotas() {
 
   if (perfil === null || !google.autenticacaoPronta) return <AppLoading />
   const precisaConfigurarPerfil = !perfil || !google.email || loginForcado
-  if (precisaConfigurarPerfil && location.pathname !== '/login' && location.pathname !== '/primeiro-acesso') return <Navigate to="/login" replace />
-  if (!precisaConfigurarPerfil && location.pathname === '/login' && !loginForcado) return <Navigate to="/" replace />
-  // if (rotaSincronizada !== location.pathname) return <AppLoading />
+  if (precisaConfigurarPerfil && location.pathname !== '/login' && location.pathname !== '/primeiro-acesso') {
+    return <Navigate to="/login" replace />
+  }
+  if (!precisaConfigurarPerfil && location.pathname === '/login' && !loginForcado) {
+    return <Navigate to="/" replace />
+  }
+
+  const isIa = location.pathname === '/ia'
 
   return (
-    <div className={`phone${precisaConfigurarPerfil ? ' first-access-shell' : ''}${location.pathname === '/mais' ? ' more-shell' : ''}`}>
+    <div className={`phone${precisaConfigurarPerfil ? ' first-access-shell' : ''}${location.pathname === '/mais' ? ' more-shell' : ''}${isIa ? ' ia-shell' : ''}`}>
       <main>
         <Suspense fallback={<AppLoading />}>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/primeiro-acesso" element={<Navigate to="/login" replace />} />
-          <Route path="/" element={<Inicio />} />
-          <Route path="/precificacao" element={<Precificacao />} />
-          <Route path="/receitas" element={<Receitas />} />
-          <Route path="/estoque" element={<Insumos />} />
-          <Route path="/producao" element={<Producao />} />
-          <Route path="/planejamento" element={<Compra />} />
-          <Route path="/relatorios" element={<Relatorios />} />
-          <Route path="/clientes" element={<Gestao tela="clientes" />} />
-          <Route path="/fornecedores" element={<Gestao tela="fornecedores" />} />
-          <Route path="/encomendas" element={<Gestao tela="encomendas" />} />
-          <Route path="/financeiro" element={<Gestao tela="financeiro" />} />
-          <Route path="/vender" element={<Vender />} />
-          <Route path="/venda/:id" element={<Comprovante />} />
-          <Route path="/mais" element={<Mais />} />
-          <Route path="/menu" element={<MenuUsuario />} />
-          <Route path="/produtos" element={<Produtos />} />
-          <Route path="/compra" element={<Compra />} />
-          <Route path="/custos" element={<Custos />} />
-          <Route path="/categorias" element={<Categorias />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/primeiro-acesso" element={<Navigate to="/login" replace />} />
+            <Route path="/" element={<Inicio />} />
+            <Route path="/ia" element={<MzIa />} />
+            <Route path="/precificacao" element={<Precificacao />} />
+            <Route path="/receitas" element={<Receitas />} />
+            <Route path="/estoque" element={<Insumos />} />
+            <Route path="/producao" element={<Producao />} />
+            <Route path="/planejamento" element={<Compra />} />
+            <Route path="/relatorios" element={<Relatorios />} />
+            <Route path="/clientes" element={<Gestao tela="clientes" />} />
+            <Route path="/fornecedores" element={<Gestao tela="fornecedores" />} />
+            <Route path="/encomendas" element={<Gestao tela="encomendas" />} />
+            <Route path="/financeiro" element={<Gestao tela="financeiro" />} />
+            <Route path="/vender" element={<Vender />} />
+            <Route path="/venda/:id" element={<Comprovante />} />
+            <Route path="/mais" element={<Mais />} />
+            <Route path="/menu" element={<MenuUsuario />} />
+            <Route path="/produtos" element={<Produtos />} />
+            <Route path="/compra" element={<Compra />} />
+            <Route path="/custos" element={<Custos />} />
+            <Route path="/categorias" element={<Categorias />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </Suspense>
       </main>
-      {!precisaConfigurarPerfil && <Navegacao />}
+      {!precisaConfigurarPerfil && !isIa && <Navegacao />}
     </div>
   )
 }

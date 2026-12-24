@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { useGoogleSync } from '../data/GoogleSyncContext'
 import { lerConfig, salvarConfig } from '../data/repos'
 import { AVATAR_DEFAULT, carregarAvatar } from './avatar'
+import { AppBar } from './BrandArt'
 import { ConfirmacaoAcao, MensagemModal } from './ui'
 import { criarBackup, importarBackup, LIMITE_BACKUP_BYTES, validarBackup } from '../data/backup'
 
@@ -223,27 +224,25 @@ export default function MenuUsuario() {
   }
 
   return (
-    <div className="menu-user-page">
-      <Link className="back-link" to="/">‹ Voltar ao início</Link>
-      <h1>Menu</h1>
-      <p className="sb">Seu perfil, conta Google e sincronização</p>
-
-      <section className="cd profile-card" aria-labelledby="profile-title">
-        <div className="profile-heading">
-          <button
-            className="profile-avatar-button"
-            type="button"
-            aria-label="Alterar imagem do avatar"
-            disabled={salvandoAvatar}
-            onClick={() => seletorImagem.current?.click()}
-          >
-            <img className="profile-avatar" src={avatar} alt="" />
-          </button>
-          <div>
-            <h2 id="profile-title">Seu perfil</h2>
-            <p className="helper">Toque na imagem para escolher uma foto deste aparelho.</p>
+    <div className="mz-page menu-user-page">
+      <AppBar title="Configurações" backTo="/mais" />
+      <div className="mz-content">
+        <section className="cd profile-card" aria-labelledby="profile-title">
+          <div className="profile-heading">
+            <button
+              className="profile-avatar-button"
+              type="button"
+              aria-label="Alterar imagem do avatar"
+              disabled={salvandoAvatar}
+              onClick={() => seletorImagem.current?.click()}
+            >
+              <img className="profile-avatar" src={avatar} alt="" />
+            </button>
+            <div>
+              <h2 id="profile-title">{nome || 'MZ Amanteigados'}</h2>
+              <p className="helper">{google.email || 'Toque na foto para personalizar.'}</p>
+            </div>
           </div>
-        </div>
         <input
           ref={seletorImagem}
           className="avatar-file-input"
@@ -307,19 +306,21 @@ export default function MenuUsuario() {
             </button>
           ) : (
             <>
-              <button className="bt o" disabled={google.sincronizando} data-testid="google.reconectar" onClick={() => setConfirmarReconexao(true)}>
-                Reconectar e baixar dados da planilha
-              </button>
-              <button className="bt" disabled={google.sincronizando} data-testid="google.sincronizar" onClick={() => void google.sincronizarAgora().catch(() => undefined)}>
-                {google.sincronizando ? 'Sincronizando...' : 'Sincronizar agora'}
-              </button>
+              <div className="mz-settings-row-grid">
+                <button className="bt mz-btn-dark" disabled={google.sincronizando} data-testid="google.sincronizar" onClick={() => void google.sincronizarAgora().catch(() => undefined)}>
+                  {google.sincronizando ? 'Sincronizando...' : 'Sincronizar agora'}
+                </button>
+                <button className="bt o" disabled={google.sincronizando} data-testid="google.reconectar" onClick={() => setConfirmarReconexao(true)}>
+                  Reconectar
+                </button>
+              </div>
               <button className="bt o" data-testid="google.abrir-planilha" disabled={!google.planilhaUrl}
                 onClick={() => window.open(google.planilhaUrl, '_blank', 'noopener,noreferrer')}>
-                Abrir planilha
+                Abrir planilha no Google Sheets
               </button>
-              <button className="bt o" data-testid="google.desconectar" disabled={google.sincronizando}
+              <button className="bt mz-btn-danger-soft" data-testid="google.desconectar" disabled={google.sincronizando}
                 onClick={() => void desconectar()}>
-                Desconectar Google
+                Sair da conta Google
               </button>
             </>
           )}
@@ -334,12 +335,13 @@ export default function MenuUsuario() {
         <h2 id="backup-title">Backup local</h2>
         <p className="helper">Exporte uma cópia completa dos dados ou restaure um arquivo de backup.</p>
         <input ref={seletorBackup} className="avatar-file-input" type="file" accept=".json,application/json" aria-label="Escolher backup" onChange={(event) => void restaurarBackup(event)} />
-        <div className="g">
+        <div className="mz-settings-row-grid">
           <button className="bt o" type="button" onClick={() => void exportarBackup()}>Exportar backup</button>
-          <button className="bt o" type="button" onClick={() => seletorBackup.current?.click()}>Restaurar backup</button>
-          <button className="bt d" type="button" onClick={() => setConfirmarLimpeza(true)}>Apagar dados locais</button>
+          <button className="bt o" type="button" onClick={() => seletorBackup.current?.click()}>Restaurar</button>
         </div>
+        <button className="bt mz-btn-danger-soft" type="button" onClick={() => setConfirmarLimpeza(true)}>Apagar dados locais</button>
       </section>
+      </div>
       {confirmarReconexao && <ConfirmacaoAcao
         id="google-confirmar-reconexao"
         titulo="Baixar os dados da planilha?"

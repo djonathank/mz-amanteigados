@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import {
   corCategoriaValida, excluirCategoriaFinanceira, listarCategoriasFinanceiras,
   salvarCategoriaFinanceira, type CategoriaFinanceira,
 } from '../data/categorias'
+import { AppBar } from './BrandArt'
 import { BarraBusca, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, Icon, MensagemModal, useModalAcessivel } from './ui'
 
 const COR_PADRAO = '#704214'
@@ -138,10 +139,23 @@ export default function Categorias() {
   }, [busca, categorias, limiteLista])
 
   return (
-    <>
-      <Link className="back-link" to="/mais">‹ Mais</Link>
-      <h1>Categorias</h1>
-      <p className="sb">Organize as categorias de receitas e despesas</p>
+    <div className="mz-page">
+      <AppBar
+        title="Categorias"
+        backTo="/mais"
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label="Nova categoria"
+            onClick={() => navigate('#categoria-form')}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
+      <p className="sb">Organize as categorias de receitas e despesas.</p>
 
       <section className="cd">
         <div className="section-heading">
@@ -174,7 +188,11 @@ export default function Categorias() {
             Carregar mais categorias
           </button>
         )}
+        <button className="bt mz-btn-dark" type="button" onClick={() => navigate('#categoria-form')}>
+          + Nova categoria
+        </button>
       </section>
+      </div>
 
       {formularioAberto ? (
         <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) limpar() }}>
@@ -255,6 +273,6 @@ export default function Categorias() {
       />}
       <MensagemModal tipo="sucesso" mensagem={mensagem} onFechar={() => setMensagem('')} />
       <MensagemModal tipo="erro" mensagem={erro} onFechar={() => setErro('')} />
-    </>
+    </div>
   )
 }

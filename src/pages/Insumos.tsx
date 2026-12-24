@@ -6,9 +6,10 @@ import { baseOf, formatQuantity, toBase, type Unit } from '../domain/units'
 import { ajustarEstoque, definirEstoqueMinimoInsumo, listarAlertasEstoque, listarMovimentos } from '../data/phase2'
 import { gerarCsv } from '../data/reports'
 import { AlertaConclusao, Campo, CarregandoLinhas, ConfirmacaoAcao, ContadorResultados, EstadoVazio, FecharModal, focarCampo, Icon, Selecao, SeletorData, useModalAcessivel } from './ui'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { filtrarEntradaNumerica, filtrarNumeroSemMascara } from '../domain/inputMask'
 import { formatBRDateTime, localDateString } from '../domain/date'
+import { AppBar } from './BrandArt'
 
 const periodoMovimento = (data: string) => {
   const hoje = new Date()
@@ -532,7 +533,22 @@ export default function Insumos() {
   useModalAcessivel(Boolean(exclusaoPendente), () => setExclusaoPendente(null), '#estoque-confirmar-exclusao')
 
   return (
-    <>
+    <div className="mz-page">
+      <AppBar
+        title="Estoque"
+        menuTo="/menu"
+        right={(
+          <button
+            type="button"
+            className="mz-appbar-btn"
+            aria-label="Novo insumo"
+            onClick={() => navigate('#insumo-form')}
+          >
+            <Icon name="add" size={20} />
+          </button>
+        )}
+      />
+      <div className="mz-content">
       <AlertaConclusao mensagem={confirmacao} onConcluir={() => setConfirmacao('')} />
       {movimentoAberto && <div className="alert-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) fecharMovimento()
@@ -634,25 +650,29 @@ export default function Insumos() {
         onCancelar={() => setConfirmarDescarteMovimento(false)}
         onConfirmar={descartarMovimento}
       />}
-      <h1>Estoque</h1>
-      <p className="sb">Gerencie ingredientes, embalagens e rótulos com total controle sobre quantidades, custos e histórico de movimentações..</p>
+      <p className="sb">Gerencie ingredientes, embalagens e rótulos com controle de saldos, custos e movimentações.</p>
       {erro && <p className="notice error" role="alert">{erro}</p>}
       <div className="scheduled-metrics stock-metrics">
-        <div><small>Insumos cadastrados</small><b>{lista.length}</b></div>
+        <div><small>Insumos</small><b>{lista.length}</b></div>
         <div><small>Para reposição</small><b>{itensReposicao.length}</b></div>
-        <div><small>Valor estimado em estoque</small><b>{formatBRL(valorEstoqueCents)}</b></div>
+        <div><small>Valor em estoque</small><b>{formatBRL(valorEstoqueCents)}</b></div>
+      </div>
+      <div className="sg mz-pill-tabs" role="tablist" aria-label="Filtrar por tipo de insumo">
+        {([['todos', 'Todos'], ['ingrediente', 'Ingredientes'], ['embalagem', 'Embalagens'], ['rotulo', 'Rótulos']] as const).map(([value, label]) => (
+          <button key={value} type="button" role="tab" aria-selected={tipoFiltro === value} className={tipoFiltro === value ? 'a' : ''} onClick={() => setTipoFiltro(value)}>
+            {label}
+          </button>
+        ))}
       </div>
       <div className="stock-filters">
-        <button className="bt o" type="button" aria-pressed={apenasReposicao}
+        <button className={`bt o${apenasReposicao ? ' active' : ''}`} type="button" aria-pressed={apenasReposicao}
           onClick={() => setApenasReposicao((value) => !value)}>
           {apenasReposicao ? 'Mostrar todos os insumos' : 'Mostrar apenas itens para reposição'}
         </button>
         <div className="search-field">
-          <Icon name="stock" />
-          <input aria-label="Buscar insumo" placeholder="Buscar insumo..." maxLength={200} onChange={(event) => setFiltro(event.target.value)} />
+          <Icon name="search" size={17} />
+          <input aria-label="Buscar insumo" placeholder="Buscar insumo ou produto..." value={filtro} maxLength={200} onChange={(event) => setFiltro(event.target.value)} />
         </div>
-        <Selecao rotulo="Tipo de insumo" id="estoque.filtro-tipo" valor={tipoFiltro} onChange={setTipoFiltro}
-          opcoes={[['todos', 'Todos'], ...TIPOS]} />
         <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
           opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
       </div>
@@ -666,30 +686,45 @@ export default function Insumos() {
           }}>Limpar filtros</button>
         )}
       </div>
+      {itensReposicao.length > 0 && (
+        <div className="mz-warning-banner" role="status">
+          <div>
+            <b>⚠️ Atenção!</b>
+            <p>{itensReposicao.length} {itensReposicao.length === 1 ? 'item com' : 'itens com'} estoque baixo ou zerado.</p>
+          </div>
+          <button type="button" className="mz-chip-btn dark" onClick={() => navigate('/compra')}>Repor</button>
+        </div>
+      )}
       {alertas.some((item) => item.tipo === 'variante') && <div className="cd">
         <h2>Produtos acabados para reposição</h2>
         {alertas.filter((item) => item.tipo === 'variante').map((item) => <div className="r" key={item.id}>
         <span className="stock-row-label" title={item.nome}><span className="stock-row-name">{item.nome}</span><small>Saldo {formatQuantity(item.saldo)} un · mínimo {formatQuantity(item.minimo)} un</small></span>
-          <Link className="lk" to="/produtos">Gerenciar</Link>
+          <button type="button" className="lk" onClick={() => navigate('/produtos')}>Gerenciar</button>
         </div>)}
       </div>}
       <div className="cd">
         <div className="section-heading"><h2>Insumos</h2>
         <ContadorResultados quantidade={itensVisiveis.length} entidade="insumo" />
-        {/* <span className="pl">{lista.length} {lista.length === 1 ? 'item' : 'itens'}</span> */}
         </div>
         {carregando && <p className="notice" role="status">Carregando insumos...</p>}
         {!carregando && lista.length === 0 && <p className="notice">Cadastre seu primeiro insumo, por exemplo manteiga.</p>}
         {!carregando && lista.length > 0 && itensVisiveis.length === 0
           && <p className="notice">Nenhum insumo encontrado para estes filtros.</p>}
-        {!carregando && itensVisiveis.map((insumo) => (
+        {!carregando && itensVisiveis.map((insumo) => {
+          const saldoAtual = Number(insumo.estoque_atual ?? 0) / fatorEstoque(insumo)
+          const minAtual = Number(insumo.estoque_minimo ?? 0) / fatorEstoque(insumo)
+          const status = saldoAtual <= 0 ? 'zerado' : minAtual > 0 && saldoAtual <= minAtual ? 'baixo' : 'normal'
+          const statusLabel = status === 'zerado' ? 'Zerado' : status === 'baixo' ? 'Baixo' : 'Normal'
+          return (
           <div className="r stock-row" key={insumo.id} data-testid="insumo.item">
             <span className="ic" aria-hidden="true"><Icon name={insumo.tipo === 'ingrediente' ? 'recipe' : 'box'} /></span>
             <div className="stock-row-content">
-              <span className="stock-row-name" title={insumo.nome}>{insumo.nome}</span>
-              <small>Tipo: {TIPOS.find(([tipo]) => tipo === insumo.tipo)?.[1] ?? insumo.tipo}</small>
-              <small>Valor cadastrado: {formatBRLUnitario(insumo.custo_medio * toBase(1, insumo.unidade_compra as Unit))} por {insumo.unidade_compra}</small>
-              <small>Saldo: {formatQuantity(Number(insumo.estoque_atual ?? 0) / fatorEstoque(insumo))} {insumo.unidade_compra} · Mínimo: {formatQuantity(Number(insumo.estoque_minimo ?? 0) / fatorEstoque(insumo))} {insumo.unidade_compra}</small>
+              <div className="stock-row-title-line">
+                <span className="stock-row-name" title={insumo.nome}>{insumo.nome}</span>
+                <span className={`mz-status-badge ${status}`}>{statusLabel}</span>
+              </div>
+              <small>Tipo: {TIPOS.find(([tipo]) => tipo === insumo.tipo)?.[1] ?? insumo.tipo} · {formatBRLUnitario(insumo.custo_medio * toBase(1, insumo.unidade_compra as Unit))}/{insumo.unidade_compra}</small>
+              <small>Saldo: <strong>{formatQuantity(saldoAtual)} {insumo.unidade_compra}</strong> · Mínimo: {formatQuantity(minAtual)} {insumo.unidade_compra}</small>
             </div>
             <div className="stock-primary-actions">
               <button className="lk icon-action" aria-label={`Editar ${insumo.nome}`} title="Editar" onClick={() => editar(insumo)}><Icon name="edit" /></button>
@@ -712,16 +747,16 @@ export default function Insumos() {
               </button>
             </div>}
           </div>
-        ))}
+          )
+        })}
+        <button className="bt mz-btn-dark" type="button" onClick={() => navigate('#insumo-form')}>
+          + Novo Insumo
+        </button>
       </div>
       <div className="cd stock-movements">
         <div className="section-heading">
           <h2>Movimentações recentes</h2>
-          <ContadorResultados quantidade={movimentosVisiveis.length} entidade="movimentaçõe" />
-          {/* <button className="bt o" type="button" disabled={exportandoMovimentos}
-            onClick={() => void exportarMovimentos()}>
-            {exportandoMovimentos ? 'Preparando CSV...' : 'Exportar CSV'}
-          </button> */}
+          <ContadorResultados quantidade={movimentosVisiveis.length} entidade="movimentação" />
         </div>
         <div className="stock-filters">
           <div className="search-field">
@@ -772,7 +807,7 @@ export default function Insumos() {
       <section className="add-dialog form-dialog" id="insumo-form" role="dialog" aria-modal="true" aria-labelledby="insumo-form-title" tabIndex={-1}>
         <FecharModal onClick={fecharFormulario} />
         <h2 id="insumo-form-title">{editando ? 'Editar insumo' : 'Novo insumo'}</h2>
-        {!editando && <p className="helper">Cadastre seu primeiro insumo Informe o nome, tipo de insumo, unidade de medida, quantidade, valor e estoque mínimo para iniciar o controle de estoque</p>}
+        {!editando && <p className="helper">Cadastre seu primeiro insumo. Informe o nome, tipo de insumo, unidade de medida, quantidade, valor e estoque mínimo para iniciar o controle de estoque.</p>}
         {editando && <p className="helper">Atualize os dados cadastrais do insumo. Os campos tipo, unidade de compra e quantidade inicial permanecem bloqueados para garantir a integridade do histórico. O custo médio só será recalculado se o valor for alterado.</p>}
         {erro && <p className="notice error" role="alert">{erro}</p>}
         <Campo rotulo="Nome Completo" id="insumo.nome" valor={nome} onChange={setNome} placeholder="Ex.: farinha de trigo" limite={60} minLength={2} required />
@@ -797,13 +832,14 @@ export default function Insumos() {
         {/* <p className="helper">Informe um valor inteiro para receber o alerta de reposição. Novos insumos começam com estoque mínimo zero.</p> */}
         <div className="form-actions">
           <button className="bt o" type="button" disabled={salvando} onClick={fecharFormulario}>
-            {editando ? 'Cancelar' : 'Cancelar'}
+            Cancelar
           </button>
-          <button className="bt" disabled={!valido || salvando} data-testid="insumo.salvar" onClick={salvar}>
-            {salvando ? 'Salvando...' : editando ? 'Salvar' : 'Salvar'}
+          <button className="bt mz-btn-dark" disabled={!valido || salvando} data-testid="insumo.salvar" onClick={salvar}>
+            {salvando ? 'Salvando...' : 'Salvar'}
           </button>
         </div>
       </section></div>}
-    </>
+      </div>
+    </div>
   )
 }
