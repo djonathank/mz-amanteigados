@@ -4,14 +4,14 @@ import { obterIdDispositivo } from './deviceId'
 export const SYNC_TABLES = [
   'insumo', 'fornecedor', 'cliente', 'receita', 'receita_item', 'produto', 'produto_variante',
   'compra', 'compra_item', 'historico_edicao_compra', 'historico_preco_insumo', 'movimento_estoque',
-  'venda', 'venda_item', 'encomenda', 'encomenda_item', 'lancamento', 'categoria_financeira', 'config',
+  'venda', 'venda_item', 'variante_componente', 'venda_item_componente', 'encomenda', 'encomenda_item', 'lancamento', 'categoria_financeira', 'config',
 ] as const
 
 const META_SHEET = '_meta'
 const SPREADSHEET_NAME = 'MZ Gestão - Dados'
 const DRIVE_API = 'https://www.googleapis.com/drive/v3'
 const SHEETS_API = 'https://sheets.googleapis.com/v4'
-const SCHEMA_VERSION = 13
+const SCHEMA_VERSION = 14
 
 export type SyncTable = typeof SYNC_TABLES[number]
 export type SyncRow = Record<string, unknown>

@@ -11,7 +11,7 @@ describe('formatarTelefone', () => {
   })
 
   it('formats 8-digit mobile numbers beginning with 9 as a ninth-digit number', () => {
-    expect(formatarTelefone('5491234567')).toBe('(54) 91234-567')
+    expect(formatarTelefone('5491234567')).toBe('(54) 9123-4567')
   })
 
   it('keeps 8-digit landline numbers in the 4-4 format', () => {

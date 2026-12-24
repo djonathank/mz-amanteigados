@@ -847,16 +847,22 @@ export interface VarianteRow {
   preco_cents: number
   estoque_atual?: number
   estoque_minimo?: number
+  componentes?: { insumo_id: string; quantidade: number }[]
 }
 
-export const listarVariantes = (db: Db) =>
-  db.query<VarianteRow>(
+export const listarVariantes = async (db: Db) => {
+  const variantes = await db.query<VarianteRow>(
     `SELECT v.id, v.produto_id, p.nome AS produto_nome, p.receita_id, v.nome, v.peso_g, v.volume_ml,
             v.unidades_por_pacote, v.embalagem_insumo_id, v.rotulo_insumo_id, v.preco_cents,
             v.estoque_atual, v.estoque_minimo
      FROM produto_variante v JOIN produto p ON p.id = v.produto_id
      WHERE v.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY p.nome, v.nome`,
   )
+  for (const variante of variantes) variante.componentes = await db.query<{ insumo_id: string; quantidade: number }>(
+    'SELECT insumo_id, quantidade FROM variante_componente WHERE variante_id=? AND deleted_at IS NULL ORDER BY created_at', [variante.id],
+  )
+  return variantes
+}
 
 export async function atualizarPrecoVariante(db: Db, varianteId: string, precoCents: number) {
   if (!Number.isInteger(precoCents) || precoCents < 0) throw new Error('O preço precisa ser um valor válido em centavos')
@@ -882,6 +888,7 @@ export async function salvarProduto(
       volumeMl?: number | null
       embalagemInsumoId?: string | null
       rotuloInsumoId?: string | null
+      componentes?: { insumoId: string; quantidade: number }[]
       precoCents: number
     }[]
   },
@@ -943,6 +950,17 @@ export async function salvarProduto(
             variant.embalagemInsumoId ?? null, variant.rotuloInsumoId ?? null, variant.precoCents, t, t],
         )
       }
+      const componentes = variant.componentes ?? [
+        ...(variant.embalagemInsumoId ? [{ insumoId: variant.embalagemInsumoId, quantidade: 1 }] : []),
+        ...(variant.rotuloInsumoId ? [{ insumoId: variant.rotuloInsumoId, quantidade: 1 }] : []),
+      ]
+      await db.run('UPDATE variante_componente SET deleted_at=?, updated_at=? WHERE variante_id=? AND deleted_at IS NULL', [t, t, variantId])
+      for (const componente of componentes) {
+        if (!(componente.quantidade >= 0) || !Number.isFinite(componente.quantidade)) throw new Error('Quantidade estimada de embalagem ou rótulo inválida.')
+        if (componente.quantidade === 0) continue
+        await db.run('INSERT INTO variante_componente (id, variante_id, insumo_id, quantidade, created_at, updated_at) VALUES (?,?,?,?,?,?)',
+          [novoId(), variantId, componente.insumoId, componente.quantidade, t, t])
+      }
     }
     if (p.id) {
       const atualizadas = idsAtuais.length
@@ -970,7 +988,7 @@ export async function registrarVenda(
     encomendaId?: string | null
     descontoCents?: number
     motivoEstoqueNegativo?: string
-    itens: { varianteId: string; quantidade: number; precoCents: number; custoCents: number }[]
+    itens: { varianteId: string; quantidade: number; precoCents: number; custoCents: number; componentes?: { insumoId: string; quantidade: number }[] }[]
   },
   antesDeConfirmar?: (vendaId: string, data: string) => Promise<void>,
 ): Promise<string> {
@@ -1021,11 +1039,25 @@ export async function registrarVenda(
       if (i.quantidade > stock && !reason) {
         throw new Error(`Pedido com estoque insuficiente para uma variante da venda. Informe o motivo para confirmar venda com estoque insuficiente.`)
       }
+      const vendaItemId = novoId()
       await db.run(
         `INSERT INTO venda_item (id, venda_id, variante_id, lote_id, quantidade, preco_unit_cents, custo_unit_cents, created_at, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?)`,
-        [novoId(), id, i.varianteId, null, i.quantidade, i.precoCents, i.custoCents, t, t],
+        [vendaItemId, id, i.varianteId, null, i.quantidade, i.precoCents, i.custoCents, t, t],
       )
+      for (const componente of i.componentes ?? []) {
+        if (!(componente.quantidade >= 0) || !Number.isFinite(componente.quantidade)) throw new Error('Quantidade de embalagem ou rótulo inválida.')
+        if (componente.quantidade === 0) continue
+        const [material] = await db.query<{ estoque_atual: number; custo_medio: number }>('SELECT estoque_atual, custo_medio FROM insumo WHERE id=? AND deleted_at IS NULL', [componente.insumoId])
+        if (!material) throw new Error('Uma embalagem ou rótulo desta venda não foi encontrado.')
+        const consumido = componente.quantidade * i.quantidade
+        if (consumido > Number(material.estoque_atual ?? 0) && !reason) throw new Error('Estoque insuficiente para embalagem ou rótulo. Informe o motivo para continuar.')
+        await db.run('UPDATE insumo SET estoque_atual=?, updated_at=? WHERE id=?', [Number(material.estoque_atual ?? 0) - consumido, t, componente.insumoId])
+        await db.run('INSERT INTO venda_item_componente (id, venda_item_id, insumo_id, quantidade, custo_unit, created_at, updated_at) VALUES (?,?,?,?,?,?,?)',
+          [novoId(), vendaItemId, componente.insumoId, consumido, material.custo_medio, t, t])
+        await db.run('INSERT INTO movimento_estoque (id, item_tipo, item_id, tipo, quantidade, custo_unit, origem_id, data, motivo, created_at, updated_at, sequencia) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+          [novoId(), 'insumo', componente.insumoId, 'venda', -consumido, material.custo_medio, id, t, 'Consumo de embalagem/rótulo na venda', t, t, await proximaSequenciaMovimento(db)])
+      }
       await db.run(
         `INSERT INTO movimento_estoque (id, item_tipo, item_id, tipo, quantidade, custo_unit, origem_id, data, motivo, created_at, updated_at, sequencia)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,

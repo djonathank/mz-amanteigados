@@ -35,6 +35,7 @@ export default function Vender() {
   const nav = useNavigate()
   const [base, setBase] = useState<Base | null>(null)
   const [carrinho, setCarrinho] = useState<Record<string, number>>({})
+  const [consumo, setConsumo] = useState<Record<string, Record<string, string>>>({})
   const [forma, setForma] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [clientes, setClientes] = useState<ClienteRow[]>([])
@@ -80,6 +81,9 @@ export default function Vender() {
   const hoje = padraoData()
   const dataMinimaEncomenda = proximoDia(hoje)
   const mudar = (id: string, d: number) => setCarrinho((atual) => ({ ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }))
+  const mudarConsumo = (varianteId: string, insumoId: string, quantidade: string) => setConsumo((atual) => ({
+    ...atual, [varianteId]: { ...atual[varianteId], [insumoId]: quantidade },
+  }))
   const estoqueAgendadoInsuficiente = modo === 'agendada' && itens.some((item) =>
     (item.estoque_atual ?? 0) <= 0 || carrinho[item.id] > (item.estoque_atual ?? 0))
   const finalizar = async (motivoEstoqueNegativo?: string) => {
@@ -107,7 +111,13 @@ export default function Vender() {
         clienteId: clienteId || null,
         descontoCents,
         motivoEstoqueNegativo: reason,
-        itens: itens.map((v) => ({ varianteId: v.id, quantidade: carrinho[v.id], precoCents: v.preco_cents, custoCents: custoDaVariante(v, base) })),
+        itens: itens.map((v) => {
+          const componentes = (v.componentes ?? []).map((c) => ({ insumoId: c.insumo_id, quantidade: Number(consumo[v.id]?.[c.insumo_id] ?? c.quantidade) }))
+          const custoEstimado = (v.componentes ?? []).reduce((sum, c) => sum + (base.insumos.find((material) => material.id === c.insumo_id)?.custo_medio ?? 0) * c.quantidade, 0)
+          const custoReal = componentes.reduce((sum, c) => sum + (base.insumos.find((material) => material.id === c.insumoId)?.custo_medio ?? 0) * c.quantidade, 0)
+          return { varianteId: v.id, quantidade: carrinho[v.id], precoCents: v.preco_cents,
+            custoCents: Math.max(0, custoDaVariante(v, base) - custoEstimado + custoReal), componentes }
+        }),
       })
       let id: string
       try {
@@ -163,6 +173,14 @@ export default function Vender() {
                 <b>{carrinho[item.id]}</b>
                 <button className="lk" type="button" aria-label={`Adicionar uma unidade de ${item.nome}`} onClick={() => mudar(item.id, 1)}>+</button>
               </div>
+              {(item.componentes ?? []).map((componente) => {
+                const insumo = base.insumos.find((material) => material.id === componente.insumo_id)
+                if (!insumo) return null
+                return <label className="fl" key={componente.insumo_id}><small>{insumo.tipo === 'rotulo' ? 'Rótulo' : 'Embalagem'}: {insumo.nome} (por unidade)</small>
+                  <input type="number" min="0" step="0.01" value={consumo[item.id]?.[componente.insumo_id] ?? componente.quantidade}
+                    onChange={(event) => mudarConsumo(item.id, componente.insumo_id, event.target.value)} />
+                </label>
+              })}
             </div>)}
           </div>
           {modo === 'agendada' ? <>

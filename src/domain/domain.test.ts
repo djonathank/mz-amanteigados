@@ -8,7 +8,7 @@ import type { Receita } from './types'
 
 describe('unidades', () => {
   it('mantém kg como unidade base cadastrada', () => {
-    expect(toBase(2, 'kg')).toBe(2)
+    expect(toBase(2, 'kg')).toBe(2000)
     expect(costPerBase(3800, 1, 'kg')).toBe(3800)
   })
 

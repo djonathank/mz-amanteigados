@@ -281,6 +281,7 @@ export async function entregarEncomenda(db: Db, input: {
       return {
         varianteId: item.variante_id, quantidade: item.quantidade, precoCents: item.preco_unit_cents,
         custoCents: custoDaVariante(variant, base),
+        componentes: (variant.componentes ?? []).map((component) => ({ insumoId: component.insumo_id, quantidade: component.quantidade })),
       }
     }),
   }, async (_saleId, t) => {

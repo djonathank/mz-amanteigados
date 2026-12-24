@@ -90,12 +90,11 @@ export const custoDaVariante = (v: VarianteRow, b: Base): number => {
   const r = b.receitas.find((x) => x.id === v.receita_id)
   if (!r) throw new Error(`Receita não encontrada para a variante: ${v.id}`)
   const custos = new Map(b.insumos.map((i) => [i.id, i.custo_medio]))
-  const embalagem = [v.embalagem_insumo_id, v.rotulo_insumo_id]
-    .filter((id): id is string => !!id)
-    .reduce((sum, id) => {
-      const cost = custos.get(id)
-      if (cost === undefined) throw new Error(`Insumo de embalagem sem custo: ${id}`)
-      return sum + cost
+  const embalagem = (v.componentes ?? [v.embalagem_insumo_id, v.rotulo_insumo_id].filter((id): id is string => !!id).map((insumo_id) => ({ insumo_id, quantidade: 1 })))
+    .reduce((sum, componente) => {
+      const cost = custos.get(componente.insumo_id)
+      if (cost === undefined) throw new Error(`Insumo de embalagem sem custo: ${componente.insumo_id}`)
+      return sum + cost * componente.quantidade
     }, 0)
   const unidades = r.rendimento_unidade === 'ml'
     ? v.volume_ml ?? v.peso_g ?? v.unidades_por_pacote

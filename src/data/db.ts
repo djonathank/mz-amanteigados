@@ -13,6 +13,7 @@ import financialCategories from './migrations/016_financial_categories.sql?raw'
 import categoryAdditionalColors from './migrations/017_category_additional_colors.sql?raw'
 import ledgerDescription from './migrations/018_ledger_description.sql?raw'
 import performanceIndexes from './migrations/019_performance_indexes.sql?raw'
+import variantComponents from './migrations/020_variant_components.sql?raw'
 
 const NOME = 'mzgestao'
 const sqlite = new SQLiteConnection(CapacitorSQLite)
@@ -241,6 +242,11 @@ async function abrir(): Promise<Db> {
   if (!feita19.values?.length) {
     await executarSqlIndividual(conn, performanceIndexes)
     await conn.run('INSERT INTO _migracoes (versao) VALUES (19)', [], false)
+  }
+  const feita20 = await conn.query('SELECT versao FROM _migracoes WHERE versao = 20')
+  if (!feita20.values?.length) {
+    await executarSqlIndividual(conn, variantComponents)
+    await conn.run('INSERT INTO _migracoes (versao) VALUES (20)', [], false)
   }
   let emTransacao = false
   const persistir = async () => {

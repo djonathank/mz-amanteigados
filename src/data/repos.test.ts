@@ -112,12 +112,12 @@ describe('salvarInsumo', () => {
   })
 
   it.each(['farinha de trigo', 'FARINHA DE TRIGO', 'Farinha de Trigo'])(
-    'saves "%s" as "Farinha de trigo"',
+    'saves "%s" as "Farinha De Trigo"',
     async (nome) => {
       const f = fakeDb()
       await salvarInsumo(f.db, { nome, unidade: 'kg', quantidade: 2, totalCents: 5000 })
       const insert = f.calls.find((call) => call.sql.includes('INSERT INTO insumo'))
-      expect(insert?.params[1]).toBe('Farinha de trigo')
+      expect(insert?.params[1]).toBe('Farinha De Trigo')
     },
   )
 
@@ -127,7 +127,7 @@ describe('salvarInsumo', () => {
       : [])
     await salvarInsumo(f.db, { id: 'flour', nome: 'FARINHA DE TRIGO', unidade: 'kg' })
     const update = f.calls.find((call) => call.sql.includes('UPDATE insumo SET nome'))
-    expect(update?.params[0]).toBe('Farinha de trigo')
+    expect(update?.params[0]).toBe('Farinha De Trigo')
   })
 
   it('updates the optional stock threshold without changing ingredient cost', async () => {

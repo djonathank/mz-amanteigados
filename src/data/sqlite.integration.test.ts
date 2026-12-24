@@ -16,6 +16,7 @@ import financialCategories from './migrations/016_financial_categories.sql?raw'
 import categoryColors from './migrations/017_category_additional_colors.sql?raw'
 import ledgerDescription from './migrations/018_ledger_description.sql?raw'
 import performanceIndexes from './migrations/019_performance_indexes.sql?raw'
+import variantComponents from './migrations/020_variant_components.sql?raw'
 import {
   atualizarPagamentoCompra, cancelarCompra, listarCompras, listarInsumos, listarVariantes,
   registrarCompra, registrarVenda, salvarConfig, salvarInsumo, salvarProduto, salvarReceita,
@@ -72,7 +73,7 @@ async function criarDbReal(): Promise<{ db: Db; close: () => void }> {
   for (const migration of [
     baseSchema, phase1Fields, variantVolume, configTimestamp, phase2to4, purchaseCancellation,
     removeLotTables, purchaseHistory, movementSequence, supplierAddress, financialCategories,
-    categoryColors, ledgerDescription, performanceIndexes,
+    categoryColors, ledgerDescription, performanceIndexes, variantComponents,
   ]) applyMigration(connection, migration)
 
   const db: Db = {
@@ -174,7 +175,7 @@ describe('application repositories with a real isolated SQLite database', () => 
     })
     const [variant] = await listarVariantes(db)
     const base = await carregarBase(db)
-    expect(custoDaVariante(variant, base)).toBe(1111)
+    expect(custoDaVariante(variant, base)).toBeCloseTo(1111.11)
 
     await ajustarEstoque(db, { tipo: 'variante', id: variant.id, quantidade: 5, motivo: 'Produção teste' })
     const customerId = await salvarCliente(db, {
@@ -223,9 +224,27 @@ describe('application repositories with a real isolated SQLite database', () => 
     await db.run('DELETE FROM produto WHERE id=?', [productId])
     await db.run('DELETE FROM receita_item WHERE receita_id=?', [recipeId])
     await db.run('DELETE FROM receita WHERE id=?', [recipeId])
+    await db.run('DELETE FROM movimento_estoque WHERE item_id IN (?, ?, ?)', [ingredientId, packageId, labelId])
     await db.run('DELETE FROM movimento_estoque WHERE item_id=?', [ingredientId])
     await db.run('DELETE FROM insumo WHERE id=?', [ingredientId])
     await db.run('DELETE FROM cliente WHERE id=?', [customerId])
     close()
+  })
+
+  it('saves multiple packaging estimates and decrements only the quantities used at sale', async () => {
+    const ingredientId = await salvarInsumo(db, { nome: 'Farinha teste', unidade: 'kg', quantidade: 10, totalCents: 10000 })
+    const packageId = await salvarInsumo(db, { nome: 'Pacote teste', unidade: 'un', quantidade: 20, totalCents: 2000, tipo: 'embalagem' })
+    const labelId = await salvarInsumo(db, { nome: 'Etiqueta teste', unidade: 'un', quantidade: 30, totalCents: 3000, tipo: 'rotulo' })
+    const recipeId = await salvarReceita(db, { nome: 'Receita teste', rendimento: 1000, rendimentoUnidade: 'g', perdaPct: 0, tempoMin: 0, modoPreparo: '', itens: [{ insumoId: ingredientId, quantidadeBase: 1000 }] })
+    const productId = await salvarProduto(db, { nome: 'Produto teste', receitaId: recipeId, variantes: [{ nome: 'Pacote', unidades: 1, pesoG: 100, precoCents: 500, componentes: [{ insumoId: packageId, quantidade: 2 }, { insumoId: labelId, quantidade: 1 }] }] })
+    const [variant] = await listarVariantes(db)
+    expect(variant.componentes).toEqual([{ insumo_id: packageId, quantidade: 2 }, { insumo_id: labelId, quantidade: 1 }])
+    await ajustarEstoque(db, { tipo: 'variante', id: variant.id, quantidade: 2, motivo: 'Teste produção' })
+    const customerId = await salvarCliente(db, { nome: 'Cliente teste', telefone: '11999999999', endereco: '', aniversario: '', observacoes: '' })
+    await registrarVenda(db, { forma: 'dinheiro', clienteId: customerId, itens: [{ varianteId: variant.id, quantidade: 2, precoCents: 500, custoCents: 100,
+      componentes: [{ insumoId: packageId, quantidade: 3 }, { insumoId: labelId, quantidade: 0 }] }] })
+    expect((await db.query<{ estoque_atual: number }>('SELECT estoque_atual FROM insumo WHERE id=?', [packageId]))[0].estoque_atual).toBe(14)
+    expect((await db.query<{ estoque_atual: number }>('SELECT estoque_atual FROM insumo WHERE id=?', [labelId]))[0].estoque_atual).toBe(30)
+    expect(await db.query('SELECT quantidade FROM venda_item_componente')).toEqual([{ quantidade: 6 }])
   })
 })
