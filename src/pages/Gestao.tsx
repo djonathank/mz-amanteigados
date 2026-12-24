@@ -97,6 +97,7 @@ export default function Gestao({ tela }: Props) {
   const [busca, setBusca] = useState('')
   const [limiteLista, setLimiteLista] = useState(20)
   const [abaFinanceiro, setAbaFinanceiro] = useState<'resumo' | 'contas' | 'fluxo'>('resumo')
+  const [periodoFinanceiro, setPeriodoFinanceiro] = useState<'mes' | 'tudo'>('mes')
   const [topProdutos, setTopProdutos] = useState<{ nome: string; unidades: number; faturamento: number }[]>([])
 
   useEffect(() => {
@@ -333,12 +334,20 @@ export default function Gestao({ tela }: Props) {
     clientes: 'Clientes', fornecedores: 'Fornecedores', encomendas: 'Pedidos', financeiro: 'Financeiro',
   }
   const iniciais = (texto: string) => texto.trim().split(/\s+/).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase() || '?'
-  const saldoPeriodo = lancamentos.reduce((s, e) => s + (e.tipo === 'receita' ? e.valor_cents : -e.valor_cents), 0)
+  const agoraFin = new Date()
+  const inicioMesFin = new Date(agoraFin.getFullYear(), agoraFin.getMonth(), 1)
+  const lancamentosPeriodo = periodoFinanceiro === 'mes'
+    ? lancamentos.filter((e) => {
+      const dt = new Date(e.data)
+      return Number.isFinite(dt.getTime()) && dt >= inicioMesFin
+    })
+    : lancamentos
+  const saldoPeriodo = lancamentosPeriodo.reduce((s, e) => s + (e.tipo === 'receita' ? e.valor_cents : -e.valor_cents), 0)
   const contasPendentes = lancamentos.filter((e) => !e.pago)
   const maxTopFat = Math.max(1, ...topProdutos.map((p) => p.faturamento))
   const totalTopFat = Math.max(1, topProdutos.reduce((s, p) => s + p.faturamento, 0))
   const pontosGrafico = (() => {
-    const ultimos = [...lancamentos].slice(0, 8).reverse()
+    const ultimos = [...lancamentosPeriodo].slice(0, 8).reverse()
     if (!ultimos.length) return '4,40 216,40'
     let acum = 0
     const vals = ultimos.map((e) => { acum += e.tipo === 'receita' ? e.valor_cents : -e.valor_cents; return acum })
@@ -616,7 +625,13 @@ export default function Gestao({ tela }: Props) {
         {abaFinanceiro === 'resumo' && (
           <>
             <section className="cd mz-balance-card">
-              <small>Saldo do Período</small>
+              <div className="mz-balance-head">
+                <small>{periodoFinanceiro === 'mes' ? 'Saldo do Mês' : 'Saldo Total'}</small>
+                <div className="mz-balance-toggle" role="group" aria-label="Período do saldo">
+                  <button type="button" className={periodoFinanceiro === 'mes' ? 'active' : ''} onClick={() => setPeriodoFinanceiro('mes')}>Mês</button>
+                  <button type="button" className={periodoFinanceiro === 'tudo' ? 'active' : ''} onClick={() => setPeriodoFinanceiro('tudo')}>Tudo</button>
+                </div>
+              </div>
               <b className={saldoPeriodo >= 0 ? 'signed-positive' : 'signed-negative'}>{formatBRL(saldoPeriodo)}</b>
               <svg viewBox="0 0 220 50" className="mz-trend-svg" aria-hidden="true">
                 <polyline fill="none" stroke="var(--go)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={pontosGrafico} />

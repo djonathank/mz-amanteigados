@@ -49,6 +49,26 @@ export default function Producao() {
   const [formAberto, setFormAberto] = useState(false)
   const [busca, setBusca] = useState('')
   const [periodo, setPeriodo] = useState<'hoje' | 'semana' | 'mes'>('hoje')
+  const [resumoPeriodo, setResumoPeriodo] = useState({ produzido: 0, perdas: 0 })
+
+  const carregarResumo = useCallback(async (sel: 'hoje' | 'semana' | 'mes') => {
+    const agora = new Date()
+    const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())
+    const inicioSemana = new Date(inicioHoje)
+    inicioSemana.setDate(inicioSemana.getDate() - 6)
+    const inicioMes = new Date(agora.getFullYear(), agora.getMonth(), 1)
+    const inicioIso = (sel === 'hoje' ? inicioHoje : sel === 'semana' ? inicioSemana : inicioMes).toISOString()
+    const rows = await db.query<{ tipo: string; total: number }>(
+      `SELECT tipo, COALESCE(SUM(ABS(quantidade)), 0) AS total
+       FROM movimento_estoque
+       WHERE deleted_at IS NULL AND item_tipo = 'variante' AND tipo IN ('producao', 'perda') AND data >= ?
+       GROUP BY tipo`,
+      [inicioIso],
+    )
+    const produzido = Number(rows.find((r) => r.tipo === 'producao')?.total ?? 0)
+    const perdas = Number(rows.find((r) => r.tipo === 'perda')?.total ?? 0)
+    setResumoPeriodo({ produzido, perdas })
+  }, [db])
 
   const carregar = useCallback(async () => {
     const [dados, producoes, perdas] = await Promise.all([
@@ -66,6 +86,10 @@ export default function Producao() {
   useEffect(() => {
     void carregar().catch((error) => setErro(error instanceof Error ? error.message : String(error)))
   }, [carregar])
+
+  useEffect(() => {
+    void carregarResumo(periodo).catch(() => undefined)
+  }, [carregarResumo, periodo, historico])
 
   useModalAcessivel(formAberto, () => setFormAberto(false), '#producao-form')
 
@@ -128,15 +152,8 @@ export default function Producao() {
     )
     : historico
 
-  const agora = new Date()
-  const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())
-  const inicioSemana = new Date(inicioHoje)
-  inicioSemana.setDate(inicioSemana.getDate() - 6)
-  const inicioMes = new Date(agora.getFullYear(), agora.getMonth(), 1)
-  const inicioPeriodo = periodo === 'hoje' ? inicioHoje : periodo === 'semana' ? inicioSemana : inicioMes
-  const movPeriodo = historico.filter((item) => new Date(item.data) >= inicioPeriodo)
-  const totalProduzido = movPeriodo.filter((i) => i.tipo === 'producao').reduce((s, i) => s + Math.abs(i.quantidade), 0)
-  const totalPerdas = movPeriodo.filter((i) => i.tipo === 'perda').reduce((s, i) => s + Math.abs(i.quantidade), 0)
+  const totalProduzido = resumoPeriodo.produzido
+  const totalPerdas = resumoPeriodo.perdas
   const totalMov = totalProduzido + totalPerdas
   const taxaRendimento = totalMov > 0 ? Math.round((totalProduzido / totalMov) * 100) : 100
   const labelPeriodo = periodo === 'hoje' ? 'de Hoje' : periodo === 'semana' ? 'da Semana' : 'do Mês'

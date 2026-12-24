@@ -1471,6 +1471,48 @@ body {
   font-weight: 700;
 }
 
+.home-personalize-panel {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cd b,
+.metric b,
+.cost-summary b,
+.sales-summary b,
+.order-card-top b,
+.contact-row b {
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.mz-balance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mz-balance-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.mz-balance-toggle button {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  color: var(--mu);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mz-balance-toggle button.active {
+  background: #3B1E0D;
+  border-color: #3B1E0D;
+  color: #FFFFFF;
+}
+
 /* ==================== DESKTOP RESPONSIVE ==================== */
 @media (min-width: 900px) {
   .phone,

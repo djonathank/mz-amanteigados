@@ -78,13 +78,6 @@ export default function Comprovante() {
 
   const lucro = d.itens.reduce((s, i) => s + i.quantidade * (i.preco_unit_cents - i.custo_unit_cents), 0)
     - d.venda.desconto_cents
-  const texto = [
-    'MZ Bolachas da Maquiele', formatBRDate(d.venda.data),
-    ...(d.venda.cliente_nome ? [`Cliente: ${d.venda.cliente_nome}`] : []),
-    ...d.itens.map((i) => `${i.quantidade}× ${nomeProdutoComprovante(i.nome)}: ${formatBRL(i.quantidade * i.preco_unit_cents)}`),
-    ...(d.venda.desconto_cents ? [`Desconto: ${formatBRL(d.venda.desconto_cents)}`] : []),
-    `Total: ${formatBRL(d.venda.total_cents)} (${d.venda.forma_pagamento})`, 'Feito com amor!',
-  ].join('\n')
   const tituloComprovante = `Comprovante MZ - ${d.venda.cliente_nome || 'Cliente não informado'} - ${formatBRDate(d.venda.data)}`
   const nomeArquivoComprovante = `Comprovante MZ - ${d.venda.cliente_nome || 'Cliente não informado'} - ${formatBRDate(d.venda.data).replaceAll('/', '-')}.pdf`
   const compartilharPdf = async () => {
