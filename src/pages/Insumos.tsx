@@ -664,7 +664,7 @@ export default function Insumos() {
           </button>
         ))}
       </div>
-      <div className="stock-filters">
+      <div className="stock-filters" style={{ marginBottom: 8 }}>
         <button className={`bt o${apenasReposicao ? ' active' : ''}`} type="button" aria-pressed={apenasReposicao}
           onClick={() => setApenasReposicao((value) => !value)}>
           {apenasReposicao ? 'Mostrar todos os insumos' : 'Mostrar apenas itens para reposição'}
@@ -673,15 +673,14 @@ export default function Insumos() {
           <Icon name="search" size={17} />
           <input aria-label="Buscar insumo" placeholder="Buscar insumo ou produto..." value={filtro} maxLength={200} onChange={(event) => setFiltro(event.target.value)} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 12px', alignItems: 'end' }}>
+        <div className="stock-filters-sort-row">
           <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
             opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
           {(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome') && (
             <button
               id="btn-limpar-filtros-estoque"
               type="button"
-              className="bt o"
-              style={{ alignSelf: 'end', marginBottom: 14 }}
+              className="bt o stock-clear-btn"
               onClick={() => {
                 setFiltro('')
                 setApenasReposicao(false)
