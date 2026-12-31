@@ -78,7 +78,7 @@ export default function Vender() {
           setClienteId(order.cliente_id ?? '')
           setDataEntrega(order.data_entrega.slice(0, 10))
           setObservacoes(order.observacoes ?? '')
-          setKitSacolaQtd(Number(order.kit_sacola_qtd ?? 0))
+          setKitSacolaQtd(Math.max(1, Number(order.kit_sacola_qtd ?? 0)))
           setCarrinho(Object.fromEntries(orderItems.map((item) => [item.variante_id, item.quantidade])))
         }
       }
@@ -137,6 +137,7 @@ export default function Vender() {
     const proximo = { ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }
     const temItens = Object.values(proximo).some((q) => q > 0)
     if (!tinhaItens && temItens && kitConfigurado && !editandoEncomendaId) setKitSacolaQtd(1)
+    if (temItens && kitConfigurado) setKitSacolaQtd((q) => Math.max(1, q))
     if (!temItens) setKitSacolaQtd(0)
     return proximo
   })
@@ -294,7 +295,7 @@ export default function Vender() {
                       </div>
                     </button>
                     <div className="mz-stepper" aria-label="Quantidade de Kit Sacola">
-                      <button type="button" aria-label="Remover um Kit Sacola" disabled={!kitConfigurado || kitSacolaQtd <= 0} onClick={() => setKitSacolaQtd((q) => Math.max(0, q - 1))}>−</button>
+                      <button type="button" aria-label="Remover um Kit Sacola" disabled={!kitConfigurado || kitSacolaQtd <= 1} onClick={() => setKitSacolaQtd((q) => Math.max(1, q - 1))}>−</button>
                       <span>{kitSacolaQtd}</span>
                       <button type="button" aria-label="Adicionar um Kit Sacola" onClick={() => kitConfigurado ? setKitSacolaQtd((q) => q + 1) : setKitModalAberto(true)}>+</button>
                     </div>
