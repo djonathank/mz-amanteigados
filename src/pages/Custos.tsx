@@ -69,7 +69,6 @@ export default function Custos() {
       <MensagemModal tipo="erro" mensagem={erro} onFechar={() => setErro('')} />
       <AppBar title="Custos e taxas" backTo="/mais" />
       <div className="mz-content">
-      <p className="sb">Valores usados para calcular o preço dos produtos</p>
       {carregando ? <div className="cd"><CarregandoLinhas quantidade={3} /></div> : (
         <div className="cd">
           <div className="settings-grid costs-settings-grid">

@@ -590,7 +590,10 @@ export default function Gestao({ tela }: Props) {
             onKeyDown={(event) => { if (order.venda_id && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); navigate(`/venda/${order.venda_id}`) } }}
             role={order.venda_id ? 'link' : undefined} tabIndex={order.venda_id ? 0 : undefined}>
             <div className="order-card-top"><div className="order-avatar">{(order.cliente_nome || 'S').slice(0, 1).toUpperCase()}</div><div><b>{order.cliente_nome ? capitalizarNome(order.cliente_nome) : 'Sem cliente'}</b><small>{order.origem === 'agora' ? 'Venda agora' : `Agendada para ${formatBRDate(order.data_entrega.slice(0, 10))}`}</small></div><span className={`order-status ${order.status}`}>{statusLabel[order.status]}</span></div>
-            <div className="order-summary"><span>Total <b>{formatBRL(order.total_cents)}</b></span></div>
+            <div className="order-summary">
+              <span>Total <b>{formatBRL(order.total_cents)}</b></span>
+              {order.kit_sacola_qtd > 0 && <span>Kit sacola <b>{order.kit_sacola_qtd} un</b></span>}
+            </div>
             {order.observacoes && <small>{order.observacoes}</small>}
             {order.status === 'agendado' && (
               <>
@@ -599,6 +602,9 @@ export default function Gestao({ tela }: Props) {
                   opcoes={[['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['cartao_debito', 'Cartão de débito'], ['cartao_credito', 'Cartão de crédito']]} />
                 <button className="bt" type="button" disabled={!formaEntrega[order.id]} onClick={() => void avancar(order)}>
                   Finalizar pedido
+                </button>
+                <button className="bt o" type="button" onClick={() => navigate(`/vender?encomendaId=${order.id}`)}>
+                  Editar pedido
                 </button>
                 <button className="bt o" type="button" onClick={() => {
                   setMotivoCancelamentoPedido('')

@@ -664,7 +664,7 @@ export default function Insumos() {
           </button>
         ))}
       </div>
-      <div className="stock-filters">
+      <div className="stock-filters" style={{ marginBottom: 8 }}>
         <button className={`bt o${apenasReposicao ? ' active' : ''}`} type="button" aria-pressed={apenasReposicao}
           onClick={() => setApenasReposicao((value) => !value)}>
           {apenasReposicao ? 'Mostrar todos os insumos' : 'Mostrar apenas itens para reposição'}
@@ -673,33 +673,25 @@ export default function Insumos() {
           <Icon name="search" size={17} />
           <input aria-label="Buscar insumo" placeholder="Buscar insumo ou produto..." value={filtro} maxLength={200} onChange={(event) => setFiltro(event.target.value)} />
         </div>
-        <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
-          opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
-      </div>
-
-      <div className="list-toolbar-summary" id="estoque-limpar-filtros">
-        <button
-          id="btn-limpar-filtros-estoque"
-          type="button"
-          className="lk"
-          style={{
-            visibility:
-              filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome'
-                ? 'visible'
-                : 'hidden'
-          }}
-          disabled={
-            !(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome')
-          }
-          onClick={() => {
-            setFiltro('')
-            setApenasReposicao(false)
-            setTipoFiltro('todos')
-            setOrdenacao('nome')
-          }}
-        >
-          Limpar filtros
-        </button>
+        <div className="stock-filters-sort-row">
+          <Selecao rotulo="Ordenar por" id="estoque.ordenacao" valor={ordenacao} onChange={setOrdenacao}
+            opcoes={[['nome', 'Nome'], ['tipo', 'Tipo']]} />
+          {(filtro || apenasReposicao || tipoFiltro !== 'todos' || ordenacao !== 'nome') && (
+            <button
+              id="btn-limpar-filtros-estoque"
+              type="button"
+              className="bt o stock-clear-btn"
+              onClick={() => {
+                setFiltro('')
+                setApenasReposicao(false)
+                setTipoFiltro('todos')
+                setOrdenacao('nome')
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
+        </div>
       </div>
 
 
@@ -781,50 +773,41 @@ export default function Insumos() {
             <input aria-label="Buscar movimentação" placeholder="Buscar por insumo..." value={filtroMovimento} maxLength={200}
               onChange={(event) => setFiltroMovimento(event.target.value)} />
           </div>
-          <Selecao rotulo="Tipo de movimentação" id="estoque.filtro-movimento" valor={tipoMovimentoFiltro}
-            onChange={setTipoMovimentoFiltro} opcoes={FILTROS_MOVIMENTO} />
           <SeletorData rotulo="De" id="estoque.movimentos.data-inicial" valor={dataInicialMovimento} max={dataFinalMovimento || localDateString()} onChange={(valor) => {
             setDataInicialMovimento(valor)
             if (dataFinalMovimento && dataFinalMovimento < valor) setDataFinalMovimento(valor)
           }} />
           <SeletorData rotulo="Até" id="estoque.movimentos.data-final" valor={dataFinalMovimento} min={dataInicialMovimento} max={localDateString()} onChange={setDataFinalMovimento} />
-        </div>
-        <div className="list-toolbar-summary" id="movimentacoes-limpar-filtros">
-          <button
-            id="btn-limpar-filtros-movimentacoes"
-            type="button"
-            className="lk"
-            style={{
-              visibility:
-                filtroMovimento ||
-                tipoMovimentoFiltro !== 'todos' ||
-                dataInicialMovimento ||
-                dataFinalMovimento
-                  ? 'visible'
-                  : 'hidden'
-            }}
-            disabled={
-              !(
-                filtroMovimento ||
-                tipoMovimentoFiltro !== 'todos' ||
-                dataInicialMovimento ||
-                dataFinalMovimento
-              )
-            }
-            onClick={() => {
-              setFiltroMovimento('')
-              setTipoMovimentoFiltro('todos')
-              setDataInicialMovimento('')
-              setDataFinalMovimento('')
-            }}
-          >
-            Limpar filtros
-          </button>
+        <div className="stock-movements-filter-row">
+          <Selecao
+            rotulo="Tipo de movimentação"
+            id="estoque.filtro-movimento"
+            valor={tipoMovimentoFiltro}
+            onChange={setTipoMovimentoFiltro}
+            opcoes={FILTROS_MOVIMENTO}
+          />
+
+          {(filtroMovimento ||
+            tipoMovimentoFiltro !== 'todos' ||
+            dataInicialMovimento ||
+            dataFinalMovimento) && (
+            <button
+              id="btn-limpar-filtros-movimentacoes"
+              type="button"
+              className="bt o stock-clear-btn"
+              onClick={() => {
+                setFiltroMovimento('')
+                setTipoMovimentoFiltro('todos')
+                setDataInicialMovimento('')
+                setDataFinalMovimento('')
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
 
-
-
-
+        </div>
         <p className="helper">Exibindo {movimentosLista.length} {movimentosLista.length === 1 ? 'movimentação' : 'movimentações'}.</p>
         {carregandoMovimentos && <CarregandoLinhas quantidade={4} />}
         {!carregandoMovimentos && !movimentosLista.length && <EstadoVazio titulo="Sem movimentações" descricao="Compras, ajustes e vendas aparecerão aqui." icon="stock" />}

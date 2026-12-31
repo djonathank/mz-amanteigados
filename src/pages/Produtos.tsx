@@ -17,14 +17,16 @@ interface Linha {
   volumeMl: number | null
   embalagemInsumoId: string | null
   rotuloInsumoId: string | null
+  rotulo2InsumoId?: string | null
   precoCents: number
 }
 
-const NENHUM = 'nenhum'
-const opcoesInsumo = (base: Base, tipos: string[]) => [
-  [NENHUM, 'Sem cadastro de insumo'],
-  ...base.insumos.filter((item) => tipos.includes(item.tipo)).map((item) => [item.id, item.nome]),
-] as [string, string][]
+const opcoesInsumo = (base: Base, tipos: string[], excluirIds: (string | null | undefined)[] = [], manterId?: string | null) => {
+  const bloqueados = new Set(excluirIds.filter((id): id is string => Boolean(id) && id !== manterId))
+  return base.insumos
+    .filter((item) => tipos.includes(item.tipo) && !bloqueados.has(item.id))
+    .map((item) => [item.id, item.nome] as [string, string])
+}
 
 export default function Produtos() {
   const db = useDb()
@@ -40,6 +42,7 @@ export default function Produtos() {
   const [volume, setVolume] = useState('')
   const [embalagem, setEmbalagem] = useState('')
   const [rotulo, setRotulo] = useState('')
+  const [rotulo2, setRotulo2] = useState('')
   const [preco, setPreco] = useState('')
   const [editando, setEditando] = useState<string | null>(null)
   const [editandoLinha, setEditandoLinha] = useState<number | null>(null)
@@ -78,7 +81,7 @@ export default function Produtos() {
           ? linha.volumeMl ?? 0
           : linha.unidades
       const custoReceita = custoTotalPorUnidade(receitaSelecionada, base) * unidades
-      const custoEmb = [linha.embalagemInsumoId, linha.rotuloInsumoId].reduce((total, insumoId) =>
+      const custoEmb = [linha.embalagemInsumoId, linha.rotuloInsumoId, linha.rotulo2InsumoId].reduce((total, insumoId) =>
         total + (base.insumos.find((insumo) => insumo.id === insumoId)?.custo_medio ?? 0), 0)
       const custo = Math.round(custoReceita + custoEmb)
       const novoPreco = custo > 0
@@ -105,8 +108,8 @@ export default function Produtos() {
   const custoPacote = receita && quantidadeCusto > 0
     ? custoTotalPorUnidade(receita, base) * quantidadeCusto
     : 0
-  const embalagemCents = [embalagem, rotulo]
-    .filter((id) => id !== NENHUM)
+  const embalagemCents = [embalagem, rotulo, rotulo2]
+    .filter(Boolean)
     .reduce((sum, id) => sum + (base.insumos.find((item) => item.id === id)?.custo_medio ?? 0), 0)
   const custoTotalPacote = custoPacote + embalagemCents
   const custoTotalCentavosExibido = Math.round(custoTotalPacote)
@@ -126,6 +129,7 @@ export default function Produtos() {
     setVolume('')
     setEmbalagem('')
     setRotulo('')
+    setRotulo2('')
     setPreco('')
     setEditando(null)
     setEditandoLinha(null)
@@ -146,6 +150,7 @@ export default function Produtos() {
     setVolume('')
     setEmbalagem('')
     setRotulo('')
+    setRotulo2('')
     setPreco('')
     setLinhas(produto.variantes.map((v) => ({
       id: v.id,
@@ -155,6 +160,7 @@ export default function Produtos() {
       volumeMl: v.volume_ml ?? (unidadeReceita === 'ml' ? v.peso_g : null),
       embalagemInsumoId: v.embalagem_insumo_id,
       rotuloInsumoId: v.rotulo_insumo_id,
+      rotulo2InsumoId: v.rotulo2_insumo_id ?? null,
       precoCents: v.preco_cents,
     })))
     setErro('')
@@ -170,7 +176,7 @@ export default function Produtos() {
       : receita?.rendimento_unidade === 'ml'
         ? Number(volume) > 0
         : true)
-    if (!vn.trim() || vn.trim().length > 200 || !medidaValida || !(Number(preco) > 0)) return
+    if (!vn.trim() || vn.trim().length > 200 || !medidaValida || !(Number(preco) > 0) || !embalagem || !rotulo || !rotulo2 || rotulo === rotulo2) return
     const pesoNumero = Number(peso)
     const volumeNumero = Number(volume)
     const variante: Linha = {
@@ -178,8 +184,9 @@ export default function Produtos() {
       unidades: Number.isInteger(Number(un)) && Number(un) > 0 ? Number(un) : 1,
       pesoG: receita?.rendimento_unidade === 'g' && pesoNumero > 0 ? pesoNumero : null,
       volumeMl: receita?.rendimento_unidade === 'ml' && volumeNumero > 0 ? volumeNumero : null,
-      embalagemInsumoId: !embalagem || embalagem === NENHUM ? null : embalagem,
-      rotuloInsumoId: !rotulo || rotulo === NENHUM ? null : rotulo,
+      embalagemInsumoId: embalagem,
+      rotuloInsumoId: rotulo,
+      rotulo2InsumoId: rotulo2,
       precoCents: Math.round(Number(preco) * 100),
     }
     setLinhas((anteriores) => editandoLinha == null
@@ -192,6 +199,7 @@ export default function Produtos() {
     setVolume('')
     setEmbalagem('')
     setRotulo('')
+    setRotulo2('')
     setPreco('')
   }
 
@@ -204,6 +212,7 @@ export default function Produtos() {
     setVolume(linha.volumeMl == null ? '' : String(linha.volumeMl))
     setEmbalagem(linha.embalagemInsumoId ?? '')
     setRotulo(linha.rotuloInsumoId ?? '')
+    setRotulo2(linha.rotulo2InsumoId ?? '')
     setPreco((linha.precoCents / 100).toFixed(2))
     setVarianteModalAberta(true)
   }
@@ -557,8 +566,12 @@ export default function Produtos() {
             <Campo rotulo="Preço de venda (R$)" id="produto.preco" valor={preco} onChange={setPreco} mascara="dinheiro" />
           </div>
           <div className="g">
-            <Selecao rotulo="Embalagem (opcional)" id="produto.insumo-embalagem" valor={embalagem} onChange={setEmbalagem} opcoes={opcoesInsumo(base, ['embalagem'])} />
-            <Selecao rotulo="Rótulo (opcional)" id="produto.insumo-rotulo" valor={rotulo} onChange={setRotulo} opcoes={opcoesInsumo(base, ['rotulo'])} />
+            <Selecao rotulo="Embalagem" id="produto.insumo-embalagem" valor={embalagem} onChange={setEmbalagem}
+              opcoes={opcoesInsumo(base, ['embalagem'], [base.config.kit_sacola_sacola_id], embalagem)} required />
+            <Selecao rotulo="Rótulo 1" id="produto.insumo-rotulo" valor={rotulo} onChange={setRotulo}
+              opcoes={opcoesInsumo(base, ['rotulo'], [base.config.kit_sacola_adesivo1_id, base.config.kit_sacola_adesivo2_id, rotulo2], rotulo)} required />
+            <Selecao rotulo="Rótulo 2" id="produto.insumo-rotulo2" valor={rotulo2} onChange={setRotulo2}
+              opcoes={opcoesInsumo(base, ['rotulo'], [base.config.kit_sacola_adesivo1_id, base.config.kit_sacola_adesivo2_id, rotulo], rotulo2)} required />
           </div>
           {custoTotalPacote > 0 && <p className="cost-hint">Custo estimado: {formatBRL(custoTotalPacote)} · preço sugerido (custo + {Number(base.config.margem_padrao || 40)}%): {formatBRL(sugerido)}</p>}
           {sugerido > 0 && <button className="bt o" type="button" onClick={() => setPreco((sugerido / 100).toFixed(2))}>Usar preço sugerido</button>}
@@ -567,7 +580,7 @@ export default function Produtos() {
             <button className="bt" type="button" onClick={() => {
               adicionar()
               setVarianteModalAberta(false)
-            }} disabled={!vn.trim() || vn.trim().length > 200 || !medidaValida || !(Number(preco) > 0)} data-testid="produto.adicionar-embalagem">
+            }} disabled={!vn.trim() || vn.trim().length > 200 || !medidaValida || !(Number(preco) > 0) || !embalagem || !rotulo || !rotulo2 || rotulo === rotulo2} data-testid="produto.adicionar-embalagem">
               {editandoLinha == null ? 'Adicionar' : 'Salvar'}
             </button>
           </div>

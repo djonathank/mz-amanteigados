@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 're
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
+import { StatusBar, Style } from '@capacitor/status-bar'
 import { DbProvider, useDb } from './data/DbContext'
 import { GoogleSyncProvider, useGoogleSync } from './data/GoogleSyncContext'
 import { lerConfig } from './data/repos'
@@ -18,6 +19,7 @@ const Compra = lazy(() => import('./pages/Compra'))
 const Custos = lazy(() => import('./pages/Custos'))
 const Categorias = lazy(() => import('./pages/Categorias'))
 const Insumos = lazy(() => import('./pages/Insumos'))
+const KitSacola = lazy(() => import('./pages/KitSacola'))
 const Precificacao = lazy(() => import('./pages/Precificacao'))
 const Produtos = lazy(() => import('./pages/Produtos'))
 const Receitas = lazy(() => import('./pages/Receitas'))
@@ -44,6 +46,8 @@ const MAIS_ROUTES = [
 function Navegacao() {
   const location = useLocation()
   const { pathname } = location
+  const origem = (location.state as { from?: unknown } | null)?.from
+  const menuVeioDaHome = pathname === '/menu' && origem === '/'
 
   useEffect(() => {
     if (!location.hash) return
@@ -57,13 +61,14 @@ function Navegacao() {
     <nav className="nv" aria-label="Navegação principal">
       {tabs.map(([path, label, icon]) => {
         const vendaAtiva = path === '/vender' && (pathname === '/vender' || pathname.startsWith('/venda/'))
-        const maisAtivo = path === '/mais' && MAIS_ROUTES.includes(pathname)
+        const inicioAtivo = path === '/' && menuVeioDaHome
+        const maisAtivo = path === '/mais' && MAIS_ROUTES.includes(pathname) && !menuVeioDaHome
         return (
           <NavLink
             key={path}
             to={path}
             end={path === '/'}
-            className={({ isActive }) => (isActive || vendaAtiva || maisAtivo ? 'active' : undefined)}
+            className={({ isActive }) => (isActive || vendaAtiva || inicioAtivo || maisAtivo ? 'active' : undefined)}
             onClick={(event) => {
               if (path === '/mais' && pathname === '/mais') {
                 event.preventDefault()
@@ -82,6 +87,22 @@ function Navegacao() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+
+    const configurarBarra = async () => {
+      try {
+        await StatusBar.setOverlaysWebView({ overlay: false })
+        await StatusBar.setBackgroundColor({ color: '#3B1E0D' })
+        await StatusBar.setStyle({ style: Style.Light })
+      } catch (error) {
+        console.error('Erro ao configurar a barra de status do Android:', error)
+      }
+    }
+
+    void configurarBarra()
+  }, [])
+
   return (
     <DbProvider>
       <GoogleSyncProvider>
@@ -188,6 +209,7 @@ function Rotas() {
             <Route path="/mais" element={<Mais />} />
             <Route path="/menu" element={<MenuUsuario />} />
             <Route path="/produtos" element={<Produtos />} />
+            <Route path="/kit-sacola" element={<KitSacola />} />
             <Route path="/compra" element={<Compra />} />
             <Route path="/custos" element={<Custos />} />
             <Route path="/categorias" element={<Categorias />} />

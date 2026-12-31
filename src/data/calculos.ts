@@ -90,7 +90,7 @@ export const custoDaVariante = (v: VarianteRow, b: Base): number => {
   const r = b.receitas.find((x) => x.id === v.receita_id)
   if (!r) throw new Error(`Receita não encontrada para a variante: ${v.id}`)
   const custos = new Map(b.insumos.map((i) => [i.id, i.custo_medio]))
-  const embalagem = [v.embalagem_insumo_id, v.rotulo_insumo_id]
+  const embalagem = [v.embalagem_insumo_id, v.rotulo_insumo_id, v.rotulo2_insumo_id]
     .filter((id): id is string => !!id)
     .reduce((sum, id) => {
       const cost = custos.get(id)

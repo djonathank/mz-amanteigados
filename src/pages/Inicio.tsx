@@ -194,7 +194,13 @@ export default function Inicio() {
       />
 
       <div className="mz-content">
-        <Link className="mz-greeting-card" to="/menu" aria-label="Abrir menu do usuário" data-testid="inicio.menu-usuario">
+        <Link
+          className="mz-greeting-card"
+          to="/menu"
+          state={{ from: '/' }}
+          aria-label="Abrir menu do usuário"
+          data-testid="inicio.menu-usuario"
+        >
           <img className="home-avatar" src={carregarAvatar()} alt="" />
           <div className="mz-greeting-copy">
             <b>Olá, {resumo?.nomeUsuario || 'Maquiele'}!</b>
@@ -312,20 +318,7 @@ export default function Inicio() {
               </section>
             )}
 
-            {/* <Link className="mz-ia-banner" to="/ia">
-              <span className="mz-ia-banner-icon" aria-hidden="true">💡</span>
-              <div className="mz-ia-banner-copy">
-                <b>Insights da IA ✨</b>
-                <p>
-                  {resumo.produtoDestaque
-                    ? `Seu produto mais vendido foi ${resumo.produtoDestaque}.`
-                    : resumo.estoqueBaixo > 0
-                      ? `Você tem ${resumo.estoqueBaixo} insumo(s) com estoque baixo.`
-                      : 'Pergunte à MZ IA sobre vendas, estoque e precificação.'}
-                </p>
-                <span>Ver detalhes →</span>
-              </div>
-            </Link> */}
+            {/* Banner da IA mantido desativado, como no arquivo original. */}
 
             {blocosVisiveis.alertas && (
               <section className="home-attention" aria-label="Itens que precisam de atenção">
