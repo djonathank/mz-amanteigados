@@ -254,6 +254,14 @@ async function abrir(): Promise<Db> {
   if (!feita20.values?.length) {
     await conn.run('INSERT INTO _migracoes (versao) VALUES (20)', [], false)
   }
+  const varianteColumns = await conn.query('PRAGMA table_info(produto_variante)')
+  if (!(varianteColumns.values ?? []).some((column: { name: string }) => column.name === 'rotulo2_insumo_id')) {
+    await conn.execute('ALTER TABLE produto_variante ADD COLUMN rotulo2_insumo_id TEXT')
+  }
+  const feita21 = await conn.query('SELECT versao FROM _migracoes WHERE versao = 21')
+  if (!feita21.values?.length) {
+    await conn.run('INSERT INTO _migracoes (versao) VALUES (21)', [], false)
+  }
   let emTransacao = false
   const persistir = async () => {
     if (!web) return

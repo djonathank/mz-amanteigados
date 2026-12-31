@@ -64,10 +64,10 @@ export default function KitSacola() {
                 opcoes={[['', 'Não usar'], ...insumos.filter((i) => i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
               <Selecao rotulo="Rótulo 1" id="kit.adesivo1-id" valor={adesivo1Id}
                 onChange={(value) => { setAdesivo1Id(value); setConfirmacao(''); setErro('') }}
-                opcoes={[['', 'Não usar'], ...insumos.filter((i) => i.tipo === 'rotulo').map((i) => [i.id, i.nome] as [string, string])]} />
+                opcoes={[['', 'Não usar'], ...insumos.filter((i) => i.tipo === 'rotulo' && i.id !== adesivo2Id).map((i) => [i.id, i.nome] as [string, string])]} />
               <Selecao rotulo="Rótulo 2" id="kit.adesivo2-id" valor={adesivo2Id}
                 onChange={(value) => { setAdesivo2Id(value); setConfirmacao(''); setErro('') }}
-                opcoes={[['', 'Não usar'], ...insumos.filter((i) => i.tipo === 'rotulo').map((i) => [i.id, i.nome] as [string, string])]} />
+                opcoes={[['', 'Não usar'], ...insumos.filter((i) => i.tipo === 'rotulo' && i.id !== adesivo1Id).map((i) => [i.id, i.nome] as [string, string])]} />
             </div>
             <button className="bt mz-btn-dark" disabled={salvando} data-testid="kit-sacola.salvar" onClick={() => void salvar()}>
               {salvando ? 'Salvando...' : 'Salvar'}

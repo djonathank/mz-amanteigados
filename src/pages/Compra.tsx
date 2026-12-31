@@ -240,6 +240,7 @@ export default function Compra() {
     itensCompra.some((item) => !item.valido) ? 'Revise os itens: insumo, unidade, quantidade e valor precisam ser válidos.' : '',
     !Number.isSafeInteger(totalCompra) || totalCompra <= 0 ? 'O total da compra precisa ser maior que zero.' : '',
     Boolean(compraEditando) && !motivoEdicao.trim() ? 'Informe o motivo da edição.' : '',
+    pago === '1' && formaPagamento === 'pendente' ? 'Compras pagas precisam de uma forma de pagamento definida.' : '',
     pago === '0' && !vencimento ? 'Informe o vencimento da compra não paga.' : '',
     pago === '0' && vencimento && vencimento < hoje ? 'O vencimento deve ser hoje ou uma data futura.' : '',
     pago === '0' && vencimento && vencimento < dataCompra ? 'O vencimento não pode ser anterior à data da compra.' : '',
@@ -593,8 +594,8 @@ export default function Compra() {
           {compraDetalhe.cancelada_em && <p className="notice warning">Cancelada em {new Date(compraDetalhe.cancelada_em).toLocaleString('pt-BR')}: {compraDetalhe.motivo_cancelamento}</p>}
           {!compraDetalhe.pago && !compraDetalhe.cancelada_em && <>
             <Selecao rotulo="Forma de pagamento" id="compra.forma-quitar" valor={formaPagamentoDetalhe}
-              onChange={setFormaPagamentoDetalhe} opcoes={[['pendente', 'A definir'], ...FORMAS_PAGAMENTO]} />
-            <button className="bt mz-btn-dark" type="button" onClick={() => void marcarComoPago(compraDetalhe.id)}>Pagar</button>
+              onChange={setFormaPagamentoDetalhe} opcoes={FORMAS_PAGAMENTO} required />
+            <button className="bt mz-btn-dark" type="button" disabled={!formaPagamentoDetalhe || formaPagamentoDetalhe === 'pendente'} onClick={() => void marcarComoPago(compraDetalhe.id)}>Pagar</button>
             <button className="bt o" type="button" onClick={() => void abrirEdicao(compraDetalhe)}>
               Editar
             </button>
