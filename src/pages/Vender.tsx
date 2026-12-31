@@ -357,10 +357,10 @@ export default function Vender() {
             <p className="sb">Insumos baixados apenas quando a venda for concretizada (ou na entrega da encomenda), sem alterar o preço ao cliente.</p>
             <Selecao rotulo="Sacola (1 por kit)" id="venda.kit-sacola-id" valor={kitSacolaId} onChange={setKitSacolaId}
               opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
-            <Selecao rotulo="Adesivo 1 (1 por kit)" id="venda.kit-adesivo1-id" valor={kitAdesivo1Id} onChange={setKitAdesivo1Id}
-              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo' || i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
-            <Selecao rotulo="Adesivo 2 (1 por kit)" id="venda.kit-adesivo2-id" valor={kitAdesivo2Id} onChange={setKitAdesivo2Id}
-              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo' || i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
+            <Selecao rotulo="Rótulo 1" id="venda.kit-adesivo1-id" valor={kitAdesivo1Id} onChange={setKitAdesivo1Id}
+              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo').map((i) => [i.id, i.nome] as [string, string])]} />
+            <Selecao rotulo="Rótulo 2" id="venda.kit-adesivo2-id" valor={kitAdesivo2Id} onChange={setKitAdesivo2Id}
+              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo').map((i) => [i.id, i.nome] as [string, string])]} />
             <div className="alert-actions">
               <button className="bt o" type="button" onClick={() => setKitModalAberto(false)}>Cancelar</button>
               <button className="bt mz-btn-dark" type="button" disabled={salvandoKit} onClick={async () => {
