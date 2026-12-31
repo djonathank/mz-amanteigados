@@ -773,50 +773,41 @@ export default function Insumos() {
             <input aria-label="Buscar movimentação" placeholder="Buscar por insumo..." value={filtroMovimento} maxLength={200}
               onChange={(event) => setFiltroMovimento(event.target.value)} />
           </div>
-          <Selecao rotulo="Tipo de movimentação" id="estoque.filtro-movimento" valor={tipoMovimentoFiltro}
-            onChange={setTipoMovimentoFiltro} opcoes={FILTROS_MOVIMENTO} />
           <SeletorData rotulo="De" id="estoque.movimentos.data-inicial" valor={dataInicialMovimento} max={dataFinalMovimento || localDateString()} onChange={(valor) => {
             setDataInicialMovimento(valor)
             if (dataFinalMovimento && dataFinalMovimento < valor) setDataFinalMovimento(valor)
           }} />
           <SeletorData rotulo="Até" id="estoque.movimentos.data-final" valor={dataFinalMovimento} min={dataInicialMovimento} max={localDateString()} onChange={setDataFinalMovimento} />
-        </div>
-        <div className="list-toolbar-summary" id="movimentacoes-limpar-filtros">
-          <button
-            id="btn-limpar-filtros-movimentacoes"
-            type="button"
-            className="lk"
-            style={{
-              visibility:
-                filtroMovimento ||
-                tipoMovimentoFiltro !== 'todos' ||
-                dataInicialMovimento ||
-                dataFinalMovimento
-                  ? 'visible'
-                  : 'hidden'
-            }}
-            disabled={
-              !(
-                filtroMovimento ||
-                tipoMovimentoFiltro !== 'todos' ||
-                dataInicialMovimento ||
-                dataFinalMovimento
-              )
-            }
-            onClick={() => {
-              setFiltroMovimento('')
-              setTipoMovimentoFiltro('todos')
-              setDataInicialMovimento('')
-              setDataFinalMovimento('')
-            }}
-          >
-            Limpar filtros
-          </button>
+        <div className="stock-movements-filter-row">
+          <Selecao
+            rotulo="Tipo de movimentação"
+            id="estoque.filtro-movimento"
+            valor={tipoMovimentoFiltro}
+            onChange={setTipoMovimentoFiltro}
+            opcoes={FILTROS_MOVIMENTO}
+          />
+
+          {(filtroMovimento ||
+            tipoMovimentoFiltro !== 'todos' ||
+            dataInicialMovimento ||
+            dataFinalMovimento) && (
+            <button
+              id="btn-limpar-filtros-movimentacoes"
+              type="button"
+              className="bt o stock-clear-btn"
+              onClick={() => {
+                setFiltroMovimento('')
+                setTipoMovimentoFiltro('todos')
+                setDataInicialMovimento('')
+                setDataFinalMovimento('')
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
 
-
-
-
+        </div>
         <p className="helper">Exibindo {movimentosLista.length} {movimentosLista.length === 1 ? 'movimentação' : 'movimentações'}.</p>
         {carregandoMovimentos && <CarregandoLinhas quantidade={4} />}
         {!carregandoMovimentos && !movimentosLista.length && <EstadoVazio titulo="Sem movimentações" descricao="Compras, ajustes e vendas aparecerão aqui." icon="stock" />}
