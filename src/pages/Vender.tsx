@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { carregarBase, custoDaVariante, type Base } from '../data/calculos'
-import { kitSacolaInsumoIds, lerConfig, registrarVenda } from '../data/repos'
+import { kitSacolaInsumoIds, lerConfig, registrarVenda, salvarConfig } from '../data/repos'
 import { listarClientes, listarEncomendas, listarItensEncomenda, salvarEncomenda, type ClienteRow } from '../data/phase3'
 import { formatBRL } from '../domain/money'
 import { capitalizarNome } from '../domain/text'
@@ -40,6 +40,11 @@ export default function Vender() {
   const [carrinho, setCarrinho] = useState<Record<string, number>>({})
   const [busca, setBusca] = useState('')
   const [kitSacolaQtd, setKitSacolaQtd] = useState(0)
+  const [kitModalAberto, setKitModalAberto] = useState(false)
+  const [kitSacolaId, setKitSacolaId] = useState('')
+  const [kitAdesivo1Id, setKitAdesivo1Id] = useState('')
+  const [kitAdesivo2Id, setKitAdesivo2Id] = useState('')
+  const [salvandoKit, setSalvandoKit] = useState(false)
   const [forma, setForma] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [clientes, setClientes] = useState<ClienteRow[]>([])
@@ -63,6 +68,9 @@ export default function Vender() {
       if (!ativo) return
       setBase(dados)
       setClientes(customers)
+      setKitSacolaId(dados.config.kit_sacola_sacola_id ?? '')
+      setKitAdesivo1Id(dados.config.kit_sacola_adesivo1_id ?? '')
+      setKitAdesivo2Id(dados.config.kit_sacola_adesivo2_id ?? '')
       if (editandoEncomendaId) {
         const order = orders.find((row) => row.id === editandoEncomendaId && row.origem === 'agendada' && row.status === 'agendado')
         if (order) {
@@ -271,22 +279,26 @@ export default function Vender() {
                       </div>
                     </div>
                   ))}
-                  {kitConfigurado ? (
-                    <div className="mz-cart-item" data-testid="venda.kit-sacola">
-                      <Icon name="bag" size={28} />
+                  <div className="mz-cart-item" data-testid="venda.kit-sacola">
+                    <button
+                      type="button"
+                      onClick={() => setKitModalAberto(true)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, background: 'none', border: 0, padding: 0, textAlign: 'left', color: 'inherit', cursor: 'pointer' }}
+                    >
+                      <span style={{ width: 36, height: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} aria-hidden="true">
+                        <Icon name="gift" size={24} />
+                      </span>
                       <div className="mz-cart-item-info">
-                        <b title={kitNomes.join(' + ')}>Kit Sacola (brinde)</b>
-                        <small>{kitNomes.length ? `${kitNomes.join(' + ')} · ` : ''}{formatBRL(0)}</small>
+                        <b title={kitNomes.join(' + ')}>Kit Sacola</b>
+                        <small>{kitConfigurado ? `Brinde · ${kitNomes.join(' + ')}` : 'Brinde · Toque para configurar'}</small>
                       </div>
-                      <div className="mz-stepper" aria-label="Quantidade de Kit Sacola">
-                        <button type="button" aria-label="Remover um Kit Sacola" onClick={() => setKitSacolaQtd((q) => Math.max(0, q - 1))}>−</button>
-                        <span>{kitSacolaQtd}</span>
-                        <button type="button" aria-label="Adicionar um Kit Sacola" onClick={() => setKitSacolaQtd((q) => q + 1)}>+</button>
-                      </div>
+                    </button>
+                    <div className="mz-stepper" aria-label="Quantidade de Kit Sacola">
+                      <button type="button" aria-label="Remover um Kit Sacola" disabled={!kitConfigurado || kitSacolaQtd <= 0} onClick={() => setKitSacolaQtd((q) => Math.max(0, q - 1))}>−</button>
+                      <span>{kitSacolaQtd}</span>
+                      <button type="button" aria-label="Adicionar um Kit Sacola" onClick={() => kitConfigurado ? setKitSacolaQtd((q) => q + 1) : setKitModalAberto(true)}>+</button>
                     </div>
-                  ) : (
-                    <Link className="lk" to="/custos">Configurar Kit Sacola (brinde)</Link>
-                  )}
+                  </div>
                 </div>
                 {modo === 'agendada' ? (
                   <>
@@ -335,6 +347,45 @@ export default function Vender() {
           </>
         )}
       </div>
+
+      {kitModalAberto && (
+        <div className="alert-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setKitModalAberto(false) }}>
+          <section className="alert-dialog form-dialog" role="dialog" aria-modal="true" aria-labelledby="kit-sacola-titulo">
+            <FecharModal onClick={() => setKitModalAberto(false)} />
+            <h2 id="kit-sacola-titulo">Kit Sacola (brinde)</h2>
+            <p className="sb">Insumos baixados apenas quando a venda for concretizada (ou na entrega da encomenda), sem alterar o preço ao cliente.</p>
+            <Selecao rotulo="Sacola (1 por kit)" id="venda.kit-sacola-id" valor={kitSacolaId} onChange={setKitSacolaId}
+              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
+            <Selecao rotulo="Adesivo 1 (1 por kit)" id="venda.kit-adesivo1-id" valor={kitAdesivo1Id} onChange={setKitAdesivo1Id}
+              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo' || i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
+            <Selecao rotulo="Adesivo 2 (1 por kit)" id="venda.kit-adesivo2-id" valor={kitAdesivo2Id} onChange={setKitAdesivo2Id}
+              opcoes={[['', 'Não usar'], ...base.insumos.filter((i) => i.tipo === 'rotulo' || i.tipo === 'embalagem').map((i) => [i.id, i.nome] as [string, string])]} />
+            <div className="alert-actions">
+              <button className="bt o" type="button" onClick={() => setKitModalAberto(false)}>Cancelar</button>
+              <button className="bt mz-btn-dark" type="button" disabled={salvandoKit} onClick={async () => {
+                setSalvandoKit(true)
+                try {
+                  const updates = {
+                    kit_sacola_sacola_id: kitSacolaId,
+                    kit_sacola_adesivo1_id: kitAdesivo1Id,
+                    kit_sacola_adesivo2_id: kitAdesivo2Id,
+                  }
+                  await salvarConfig(db, updates)
+                  setBase((atual) => atual ? { ...atual, config: { ...atual.config, ...updates } } : atual)
+                  const temKit = Boolean(kitSacolaId || kitAdesivo1Id || kitAdesivo2Id)
+                  if (temKit && itens.length > 0 && kitSacolaQtd === 0) setKitSacolaQtd(1)
+                  if (!temKit) setKitSacolaQtd(0)
+                  setKitModalAberto(false)
+                } catch (e) {
+                  setErro(e instanceof Error ? e.message : String(e))
+                } finally {
+                  setSalvandoKit(false)
+                }
+              }}>{salvandoKit ? 'Salvando...' : 'Salvar'}</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {motivoEstoquePendente && (
         <div className="alert-overlay">
