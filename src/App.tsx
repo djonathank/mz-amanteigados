@@ -19,6 +19,7 @@ const Compra = lazy(() => import('./pages/Compra'))
 const Custos = lazy(() => import('./pages/Custos'))
 const Categorias = lazy(() => import('./pages/Categorias'))
 const Insumos = lazy(() => import('./pages/Insumos'))
+const KitSacola = lazy(() => import('./pages/KitSacola'))
 const Precificacao = lazy(() => import('./pages/Precificacao'))
 const Produtos = lazy(() => import('./pages/Produtos'))
 const Receitas = lazy(() => import('./pages/Receitas'))
@@ -208,6 +209,7 @@ function Rotas() {
             <Route path="/mais" element={<Mais />} />
             <Route path="/menu" element={<MenuUsuario />} />
             <Route path="/produtos" element={<Produtos />} />
+            <Route path="/kit-sacola" element={<KitSacola />} />
             <Route path="/compra" element={<Compra />} />
             <Route path="/custos" element={<Custos />} />
             <Route path="/categorias" element={<Categorias />} />

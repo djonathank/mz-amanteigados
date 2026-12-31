@@ -11,6 +11,7 @@ export const maisOpcoes = [
   { to: '/receitas', icon: 'recipe', titulo: 'Receitas', descricao: 'Fichas técnicas', teste: 'mais.receitas' },
   { to: '/compra', icon: 'cart', titulo: 'Compras', descricao: 'Reposição', teste: 'mais.compra' },
   { to: '/produtos', icon: 'box', titulo: 'Produtos à venda', descricao: 'Embalagens e preços', teste: 'mais.produtos' },
+  { to: '/kit-sacola', icon: 'gift', titulo: 'Kit Sacola', descricao: 'Brinde padrão da venda', teste: 'mais.kit-sacola' },
   { to: '/vender', icon: 'bag', titulo: 'Vendas', descricao: 'PDV rápido', teste: 'mais.vendas' },
   { to: '/encomendas', icon: 'calendar', titulo: 'Gestão de pedidos', descricao: 'Agendados', teste: 'mais.encomendas' },
   { to: '/precificacao', icon: 'price', titulo: 'Precificação', descricao: 'Simular margem', teste: 'mais.precificacao' },

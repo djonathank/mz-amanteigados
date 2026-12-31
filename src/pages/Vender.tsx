@@ -295,7 +295,13 @@ export default function Vender() {
                       </div>
                     </button>
                     <div className="mz-stepper" aria-label="Quantidade de Kit Sacola">
-                      <button type="button" aria-label="Remover um Kit Sacola" disabled={!kitConfigurado || kitSacolaQtd <= 1} onClick={() => setKitSacolaQtd((q) => Math.max(1, q - 1))}>−</button>
+                      <button
+                        type="button"
+                        aria-label="Remover um Kit Sacola"
+                        disabled={!kitConfigurado || kitSacolaQtd <= 1}
+                        style={(!kitConfigurado || kitSacolaQtd <= 1) ? { opacity: 0.35, color: '#9ca3af', cursor: 'not-allowed' } : undefined}
+                        onClick={() => setKitSacolaQtd((q) => Math.max(1, q - 1))}
+                      >−</button>
                       <span>{kitSacolaQtd}</span>
                       <button type="button" aria-label="Adicionar um Kit Sacola" onClick={() => kitConfigurado ? setKitSacolaQtd((q) => q + 1) : setKitModalAberto(true)}>+</button>
                     </div>
