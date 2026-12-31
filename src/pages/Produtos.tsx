@@ -566,7 +566,8 @@ export default function Produtos() {
             <Campo rotulo="Preço de venda (R$)" id="produto.preco" valor={preco} onChange={setPreco} mascara="dinheiro" />
           </div>
           <div className="g">
-            <Selecao rotulo="Embalagem" id="produto.insumo-embalagem" valor={embalagem} onChange={setEmbalagem} opcoes={opcoesInsumo(base, ['embalagem'])} required />
+            <Selecao rotulo="Embalagem" id="produto.insumo-embalagem" valor={embalagem} onChange={setEmbalagem}
+              opcoes={opcoesInsumo(base, ['embalagem'], [base.config.kit_sacola_sacola_id], embalagem)} required />
             <Selecao rotulo="Rótulo 1" id="produto.insumo-rotulo" valor={rotulo} onChange={setRotulo}
               opcoes={opcoesInsumo(base, ['rotulo'], [base.config.kit_sacola_adesivo1_id, base.config.kit_sacola_adesivo2_id, rotulo2], rotulo)} required />
             <Selecao rotulo="Rótulo 2" id="produto.insumo-rotulo2" valor={rotulo2} onChange={setRotulo2}
