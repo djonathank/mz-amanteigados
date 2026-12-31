@@ -242,6 +242,18 @@ async function abrir(): Promise<Db> {
     await executarSqlIndividual(conn, performanceIndexes)
     await conn.run('INSERT INTO _migracoes (versao) VALUES (19)', [], false)
   }
+  const vendaColumns = await conn.query('PRAGMA table_info(venda)')
+  if (!(vendaColumns.values ?? []).some((column: { name: string }) => column.name === 'kit_sacola_qtd')) {
+    await conn.execute('ALTER TABLE venda ADD COLUMN kit_sacola_qtd INTEGER NOT NULL DEFAULT 0')
+  }
+  const encomendaColumns = await conn.query('PRAGMA table_info(encomenda)')
+  if (!(encomendaColumns.values ?? []).some((column: { name: string }) => column.name === 'kit_sacola_qtd')) {
+    await conn.execute('ALTER TABLE encomenda ADD COLUMN kit_sacola_qtd INTEGER NOT NULL DEFAULT 0')
+  }
+  const feita20 = await conn.query('SELECT versao FROM _migracoes WHERE versao = 20')
+  if (!feita20.values?.length) {
+    await conn.run('INSERT INTO _migracoes (versao) VALUES (20)', [], false)
+  }
   let emTransacao = false
   const persistir = async () => {
     if (!web) return

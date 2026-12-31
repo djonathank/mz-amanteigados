@@ -962,6 +962,15 @@ export const excluirProduto = (db: Db, id: string) => {
   return db.run('UPDATE produto SET deleted_at=?, updated_at=? WHERE id=?', [t, t, id])
 }
 
+export const KIT_SACOLA_CHAVES = [
+  'kit_sacola_sacola_id',
+  'kit_sacola_adesivo1_id',
+  'kit_sacola_adesivo2_id',
+] as const
+
+export const kitSacolaInsumoIds = (config: Record<string, string>): string[] =>
+  KIT_SACOLA_CHAVES.map((chave) => config[chave]?.trim() ?? '').filter(Boolean)
+
 export async function registrarVenda(
   db: Db,
   v: {
@@ -969,15 +978,18 @@ export async function registrarVenda(
     clienteId?: string | null
     encomendaId?: string | null
     descontoCents?: number
+    kitSacolaQtd?: number
     motivoEstoqueNegativo?: string
     itens: { varianteId: string; quantidade: number; precoCents: number; custoCents: number }[]
   },
   antesDeConfirmar?: (vendaId: string, data: string) => Promise<void>,
 ): Promise<string> {
   const discount = v.descontoCents ?? 0
+  const kitQtd = v.kitSacolaQtd ?? 0
   const formasValidas = ['pix', 'dinheiro', 'cartao_debito', 'cartao_credito']
   if (!v.itens.length || v.itens.some((i) => !(i.quantidade > 0) || i.precoCents < 0 || i.custoCents < 0)
-    || !Number.isInteger(discount) || discount < 0) {
+    || !Number.isInteger(discount) || discount < 0
+    || !Number.isInteger(kitQtd) || kitQtd < 0) {
     throw new Error('Adicione itens válidos à venda')
   }
   if (!formasValidas.includes(v.forma)) throw new Error('Selecione uma forma de pagamento válida.')
@@ -1006,9 +1018,9 @@ export async function registrarVenda(
       if (Number(existing?.total ?? 0) > 0) throw new Error('Esta encomenda já possui uma venda registrada.')
     }
     await db.run(
-      `INSERT INTO venda (id, cliente_id, encomenda_id, data, desconto_cents, total_cents, forma_pagamento, status_pagamento, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [id, v.clienteId, v.encomendaId ?? null, t, discount, total, v.forma, 'pago', t, t],
+      `INSERT INTO venda (id, cliente_id, encomenda_id, data, desconto_cents, total_cents, forma_pagamento, status_pagamento, kit_sacola_qtd, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, v.clienteId, v.encomendaId ?? null, t, discount, total, v.forma, 'pago', kitQtd, t, t],
     )
     for (const i of v.itens) {
       const [variant] = await db.query<{ estoque_atual: number; receita_id: string; peso_g: number | null; volume_ml: number | null; unidades_por_pacote: number }>(
@@ -1073,6 +1085,29 @@ export async function registrarVenda(
             [novoId(), 'insumo', insumoId, 'venda', -consumed, ingredient.custo_medio, id, t, 'Consumo da receita na venda', t, t, await proximaSequenciaMovimento(db)],
           )
         }
+      }
+    }
+    if (kitQtd > 0) {
+      const kitRows = await db.query<{ chave: string; valor: string }>(
+        `SELECT chave, valor FROM config WHERE chave IN (${KIT_SACOLA_CHAVES.map(() => '?').join(',')})`,
+        [...KIT_SACOLA_CHAVES],
+      )
+      const kitConfig = Object.fromEntries(kitRows.map((row) => [row.chave, row.valor]))
+      const kitConsumption = new Map<string, number>()
+      for (const insumoId of kitSacolaInsumoIds(kitConfig)) {
+        kitConsumption.set(insumoId, (kitConsumption.get(insumoId) ?? 0) + kitQtd)
+      }
+      for (const [insumoId, consumed] of kitConsumption) {
+        const [ingredient] = await db.query<{ estoque_atual: number; custo_medio: number }>(
+          'SELECT estoque_atual, custo_medio FROM insumo WHERE id=? AND deleted_at IS NULL', [insumoId],
+        )
+        if (!ingredient) throw new Error('Um insumo do kit sacola não foi encontrado no estoque.')
+        await db.run('UPDATE insumo SET estoque_atual=?, updated_at=? WHERE id=?', [Number(ingredient.estoque_atual) - consumed, t, insumoId])
+        await db.run(
+          `INSERT INTO movimento_estoque (id, item_tipo, item_id, tipo, quantidade, custo_unit, origem_id, data, motivo, created_at, updated_at, sequencia)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [novoId(), 'insumo', insumoId, 'venda', -consumed, ingredient.custo_medio, id, t, 'Kit sacola na venda', t, t, await proximaSequenciaMovimento(db)],
+        )
       }
     }
     if (total > 0) {

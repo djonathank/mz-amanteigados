@@ -51,7 +51,7 @@ export interface FornecedorRow {
 export interface EncomendaRow {
   id: string; cliente_id: string | null; cliente_nome: string | null; data_entrega: string
   status: OrderStatus; recebido_cents: number; total_cents: number; observacoes: string | null
-  origem: 'agendada' | 'agora'; venda_id: string | null
+  origem: 'agendada' | 'agora'; venda_id: string | null; kit_sacola_qtd: number
 }
 
 export interface EncomendaItemRow {
@@ -137,12 +137,14 @@ export const listarEncomendas = (db: Db) =>
                       WHERE l.origem_tipo='encomenda' AND l.origem_id=e.id AND l.tipo='receita'
                       AND l.pago=1 AND l.deleted_at IS NULL), 0) AS recebido_cents,
             e.total_cents, e.observacoes, 'agendada' AS origem,
-            (SELECT v.id FROM venda v WHERE v.encomenda_id=e.id AND v.deleted_at IS NULL ORDER BY v.created_at DESC LIMIT 1) AS venda_id
+            (SELECT v.id FROM venda v WHERE v.encomenda_id=e.id AND v.deleted_at IS NULL ORDER BY v.created_at DESC LIMIT 1) AS venda_id,
+            e.kit_sacola_qtd
      FROM encomenda e LEFT JOIN cliente c ON c.id=e.cliente_id
      WHERE e.deleted_at IS NULL
      UNION ALL
      SELECT v.id, v.cliente_id, c.nome AS cliente_nome, v.data AS data_entrega,
-            'finalizado' AS status, v.total_cents AS recebido_cents, v.total_cents, NULL AS observacoes, 'agora' AS origem, v.id AS venda_id
+            'finalizado' AS status, v.total_cents AS recebido_cents, v.total_cents, NULL AS observacoes, 'agora' AS origem, v.id AS venda_id,
+            v.kit_sacola_qtd
      FROM venda v LEFT JOIN cliente c ON c.id=v.cliente_id
      WHERE v.deleted_at IS NULL AND v.encomenda_id IS NULL
      ORDER BY data_entrega`,
@@ -159,10 +161,12 @@ export const listarItensEncomenda = (db: Db, encomendaId: string) =>
   )
 
 export async function salvarEncomenda(db: Db, input: {
-  id?: string; clienteId?: string; dataEntrega: string; observacoes?: string
+  id?: string; clienteId?: string; dataEntrega: string; observacoes?: string; kitSacolaQtd?: number
   itens: { varianteId: string; quantidade: number; precoUnitCents: number }[]
 }) {
+  const kitQtd = input.kitSacolaQtd ?? 0
   if (!input.dataEntrega || !input.itens.length
+    || !Number.isInteger(kitQtd) || kitQtd < 0
     || input.itens.some((item) => !Number.isInteger(item.quantidade) || !(item.quantidade > 0)
       || !Number.isInteger(item.precoUnitCents) || item.precoUnitCents < 0)) {
     throw new Error('Confira a data e os itens da encomenda.')
@@ -176,15 +180,15 @@ export async function salvarEncomenda(db: Db, input: {
       if (!current) throw new Error('A encomenda não foi encontrada.')
       if (current.status !== 'pedido') throw new Error('Pedidos finalizados ou cancelados não podem ser editados.')
       await db.run(
-        'UPDATE encomenda SET cliente_id=?, data_entrega=?, total_cents=?, observacoes=?, updated_at=? WHERE id=?',
-        [input.clienteId || null, input.dataEntrega, total, input.observacoes || null, t, id],
+        'UPDATE encomenda SET cliente_id=?, data_entrega=?, total_cents=?, observacoes=?, kit_sacola_qtd=?, updated_at=? WHERE id=?',
+        [input.clienteId || null, input.dataEntrega, total, input.observacoes || null, kitQtd, t, id],
       )
       await db.run('UPDATE encomenda_item SET deleted_at=?, updated_at=? WHERE encomenda_id=? AND deleted_at IS NULL', [t, t, id])
     } else {
       await db.run(
-        `INSERT INTO encomenda (id, cliente_id, data_entrega, status, total_cents, observacoes, created_at, updated_at)
-         VALUES (?,?,?,'pedido',?,?,?,?)`,
-        [id, input.clienteId || null, input.dataEntrega, total, input.observacoes || null, t, t],
+        `INSERT INTO encomenda (id, cliente_id, data_entrega, status, total_cents, observacoes, kit_sacola_qtd, created_at, updated_at)
+         VALUES (?,?,?,'pedido',?,?,?,?,?)`,
+        [id, input.clienteId || null, input.dataEntrega, total, input.observacoes || null, kitQtd, t, t],
       )
     }
     for (const item of input.itens) {
@@ -255,8 +259,8 @@ export async function alterarStatusEncomenda(db: Db, id: string, status: OrderSt
 export async function entregarEncomenda(db: Db, input: {
   encomendaId: string; forma: string; motivoEstoqueNegativo?: string
 }) {
-  const [order] = await db.query<{ status: string; total_cents: number; cliente_id: string | null }>(
-    'SELECT status, total_cents, cliente_id FROM encomenda WHERE id=? AND deleted_at IS NULL', [input.encomendaId],
+  const [order] = await db.query<{ status: string; total_cents: number; cliente_id: string | null; kit_sacola_qtd: number }>(
+    'SELECT status, total_cents, cliente_id, kit_sacola_qtd FROM encomenda WHERE id=? AND deleted_at IS NULL', [input.encomendaId],
   )
   if (!order || order.status !== 'pedido') throw new Error('Este pedido não está mais agendado.')
   const [received] = await db.query<{ total: number }>(
@@ -274,6 +278,7 @@ export async function entregarEncomenda(db: Db, input: {
     clienteId: order.cliente_id,
     encomendaId: input.encomendaId,
     descontoCents: Math.min(order.total_cents, Number(received?.total ?? 0)),
+    kitSacolaQtd: Number(order.kit_sacola_qtd ?? 0),
     motivoEstoqueNegativo: input.motivoEstoqueNegativo,
     itens: items.map((item) => {
       const variant = base.variantes.find((row) => row.id === item.variante_id)

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDb } from '../data/DbContext'
 import { carregarBase, custoDaVariante, type Base } from '../data/calculos'
-import { lerConfig, registrarVenda } from '../data/repos'
-import { listarClientes, salvarEncomenda, type ClienteRow } from '../data/phase3'
+import { kitSacolaInsumoIds, lerConfig, registrarVenda } from '../data/repos'
+import { listarClientes, listarEncomendas, listarItensEncomenda, salvarEncomenda, type ClienteRow } from '../data/phase3'
 import { formatBRL } from '../domain/money'
 import { capitalizarNome } from '../domain/text'
 import { AppBar, CookieIcon } from './BrandArt'
@@ -34,9 +34,12 @@ const lerPercentual = (valor: string | undefined) => {
 export default function Vender() {
   const db = useDb()
   const nav = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editandoEncomendaId = searchParams.get('encomendaId') ?? ''
   const [base, setBase] = useState<Base | null>(null)
   const [carrinho, setCarrinho] = useState<Record<string, number>>({})
   const [busca, setBusca] = useState('')
+  const [kitSacolaQtd, setKitSacolaQtd] = useState(0)
   const [forma, setForma] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [clientes, setClientes] = useState<ClienteRow[]>([])
@@ -51,13 +54,30 @@ export default function Vender() {
 
   useEffect(() => {
     let ativo = true
-    void Promise.all([carregarBase(db), listarClientes(db)]).then(([dados, customers]) => {
-      if (ativo) { setBase(dados); setClientes(customers) }
+    void Promise.all([
+      carregarBase(db),
+      listarClientes(db),
+      editandoEncomendaId ? listarEncomendas(db) : Promise.resolve([]),
+      editandoEncomendaId ? listarItensEncomenda(db, editandoEncomendaId) : Promise.resolve([]),
+    ]).then(([dados, customers, orders, orderItems]) => {
+      if (!ativo) return
+      setBase(dados)
+      setClientes(customers)
+      if (editandoEncomendaId) {
+        const order = orders.find((row) => row.id === editandoEncomendaId && row.origem === 'agendada' && row.status === 'agendado')
+        if (order) {
+          setModo('agendada')
+          setClienteId(order.cliente_id ?? '')
+          setDataEntrega(order.data_entrega.slice(0, 10))
+          setObservacoes(order.observacoes ?? '')
+          setKitSacolaQtd(Number(order.kit_sacola_qtd ?? 0))
+          setCarrinho(Object.fromEntries(orderItems.map((item) => [item.variante_id, item.quantidade])))
+        }
+      }
     })
       .catch((e) => { if (ativo) setErro(e instanceof Error ? e.message : String(e)) })
     return () => { ativo = false }
-  }, [db])
-
+  }, [db, editandoEncomendaId])
   useEffect(() => {
     if (!forma) return
     let ativo = true
@@ -89,6 +109,11 @@ export default function Vender() {
     !termo || `${v.nome} ${v.produto_nome}`.toLocaleLowerCase('pt-BR').includes(termo),
   )
   const itens = base.variantes.filter((v) => carrinho[v.id])
+  const kitInsumoIds = kitSacolaInsumoIds(base.config)
+  const kitConfigurado = kitInsumoIds.length > 0
+  const kitNomes = kitInsumoIds
+    .map((id) => base.insumos.find((insumo) => insumo.id === id)?.nome)
+    .filter((nome): nome is string => Boolean(nome))
   const subtotal = itens.reduce((s, v) => s + carrinho[v.id] * v.preco_cents, 0)
   const descontoCents = Math.round(Number(desconto || 0) * 100)
   const totalBase = modo === 'agora' ? Math.max(0, subtotal - descontoCents) : subtotal
@@ -99,7 +124,14 @@ export default function Vender() {
   const total = totalBase + taxaCents
   const hoje = padraoData()
   const dataMinimaEncomenda = proximoDia(hoje)
-  const mudar = (id: string, d: number) => setCarrinho((atual) => ({ ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }))
+  const mudar = (id: string, d: number) => setCarrinho((atual) => {
+    const tinhaItens = Object.values(atual).some((q) => q > 0)
+    const proximo = { ...atual, [id]: Math.max(0, (atual[id] ?? 0) + d) }
+    const temItens = Object.values(proximo).some((q) => q > 0)
+    if (!tinhaItens && temItens && kitConfigurado && !editandoEncomendaId) setKitSacolaQtd(1)
+    if (!temItens) setKitSacolaQtd(0)
+    return proximo
+  })
   const estoqueAgendadoInsuficiente = modo === 'agendada' && itens.some((item) =>
     (item.estoque_atual ?? 0) <= 0 || carrinho[item.id] > (item.estoque_atual ?? 0))
 
@@ -115,8 +147,10 @@ export default function Vender() {
           return
         }
         const encomendaId = await salvarEncomenda(db, {
+          id: editandoEncomendaId || undefined,
           clienteId: clienteId || undefined,
           dataEntrega,
+          kitSacolaQtd: kitConfigurado ? kitSacolaQtd : 0,
           observacoes: [observacoes, motivoEstoqueNegativo ? `Motivo do estoque: ${motivoEstoqueNegativo}` : ''].filter(Boolean).join('\n'),
           itens: itens.map((v) => ({ varianteId: v.id, quantidade: carrinho[v.id], precoUnitCents: v.preco_cents })),
         })
@@ -127,6 +161,7 @@ export default function Vender() {
         forma,
         clienteId: clienteId || null,
         descontoCents,
+        kitSacolaQtd: kitConfigurado ? kitSacolaQtd : 0,
         motivoEstoqueNegativo: reason,
         itens: itens.map((v) => ({ varianteId: v.id, quantidade: carrinho[v.id], precoCents: v.preco_cents, custoCents: custoDaVariante(v, base) })),
       })
@@ -236,6 +271,22 @@ export default function Vender() {
                       </div>
                     </div>
                   ))}
+                  {kitConfigurado ? (
+                    <div className="mz-cart-item" data-testid="venda.kit-sacola">
+                      <Icon name="bag" size={28} />
+                      <div className="mz-cart-item-info">
+                        <b title={kitNomes.join(' + ')}>Kit Sacola (brinde)</b>
+                        <small>{kitNomes.length ? `${kitNomes.join(' + ')} · ` : ''}{formatBRL(0)}</small>
+                      </div>
+                      <div className="mz-stepper" aria-label="Quantidade de Kit Sacola">
+                        <button type="button" aria-label="Remover um Kit Sacola" onClick={() => setKitSacolaQtd((q) => Math.max(0, q - 1))}>−</button>
+                        <span>{kitSacolaQtd}</span>
+                        <button type="button" aria-label="Adicionar um Kit Sacola" onClick={() => setKitSacolaQtd((q) => q + 1)}>+</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Link className="lk" to="/custos">Configurar Kit Sacola (brinde)</Link>
+                  )}
                 </div>
                 {modo === 'agendada' ? (
                   <>
@@ -277,7 +328,7 @@ export default function Vender() {
                   onClick={() => void finalizar()}
                 >
                   <Icon name="cart" size={17} />
-                  <span>{salvando ? 'Salvando...' : modo === 'agora' ? 'Finalizar Venda' : 'Agendar Venda'}</span>
+                  <span>{salvando ? 'Salvando...' : modo === 'agora' ? 'Finalizar Venda' : editandoEncomendaId ? 'Atualizar Encomenda' : 'Agendar Venda'}</span>
                 </button>
               </div>
             )}
