@@ -411,27 +411,23 @@ export default function Compra() {
           <div className="search-field"><Icon name="search" size={17} /><input aria-label="Buscar compra" placeholder="Buscar insumo ou fornecedor" value={busca} onChange={(event) => setBusca(event.target.value)} /></div>
           <div className="purchase-supplier"><Selecao rotulo="Fornecedor" id="compra.filtro-fornecedor" valor={filtroFornecedor || 'todos'} onChange={(value) => setFiltroFornecedor(value === 'todos' ? '' : value)}
             opcoes={[['todos', 'Todos'], ...fornecedores.map((row) => [row.id, row.nome] as [string, string])]} /></div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, gridColumn: '1 / -1' }}>
-            <SeletorData rotulo="De" id="compras.data-inicial" valor={dataInicial} max={dataFinal || localDateString()} onChange={(valor) => {
-              setDataInicial(valor)
-              if (dataFinal && dataFinal < valor) setDataFinal(valor)
-            }} />
-            <SeletorData rotulo="Até" id="compras.data-final" valor={dataFinal} min={dataInicial} max={localDateString()} onChange={setDataFinal} />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: (busca || filtroFornecedor || dataInicial || dataFinal || statusCompra !== 'todas' || ordenacaoCompra !== 'data') ? '1fr auto' : '1fr', gap: 10, alignItems: 'end', gridColumn: '1 / -1' }}>
-            <Selecao rotulo="Ordenar por" id="compras.ordenacao" valor={ordenacaoCompra} onChange={(value) => setOrdenacaoCompra(value as 'data' | 'valor' | 'nome')}
-              opcoes={[['data', 'Mais recentes'], ['valor', 'Maior valor'], ['nome', 'Nome']]} />
-            {(busca || filtroFornecedor || dataInicial || dataFinal || statusCompra !== 'todas' || ordenacaoCompra !== 'data') && (
-              <button type="button" className="bt o" onClick={() => {
-                setBusca('')
-                setFiltroFornecedor('')
-                setDataInicial('')
-                setDataFinal('')
-                setStatusCompra('todas')
-                setOrdenacaoCompra('data')
-              }}>Limpar filtros</button>
-            )}
-          </div>
+          <SeletorData rotulo="De" id="compras.data-inicial" valor={dataInicial} max={dataFinal || localDateString()} onChange={(valor) => {
+            setDataInicial(valor)
+            if (dataFinal && dataFinal < valor) setDataFinal(valor)
+          }} />
+          <SeletorData rotulo="Até" id="compras.data-final" valor={dataFinal} min={dataInicial} max={localDateString()} onChange={setDataFinal} />
+          <Selecao rotulo="Ordenar por" id="compras.ordenacao" valor={ordenacaoCompra} onChange={(value) => setOrdenacaoCompra(value as 'data' | 'valor' | 'nome')}
+            opcoes={[['data', 'Mais recentes'], ['valor', 'Maior valor'], ['nome', 'Nome']]} />
+          {(busca || filtroFornecedor || dataInicial || dataFinal || statusCompra !== 'todas' || ordenacaoCompra !== 'data') && (
+            <button type="button" className="bt o" style={{ alignSelf: 'end', marginBottom: 14 }} onClick={() => {
+              setBusca('')
+              setFiltroFornecedor('')
+              setDataInicial('')
+              setDataFinal('')
+              setStatusCompra('todas')
+              setOrdenacaoCompra('data')
+            }}>Limpar filtros</button>
+          )}
         </div>
         {!comprasExibidas.length && <EstadoVazio titulo="Nenhuma compra encontrada" descricao="Altere os filtros ou registre uma nova compra." icon="cart" />}
         {comprasExibidas.map((compra) => <article className="purchase-row" key={compra.id}>
